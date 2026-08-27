@@ -3,6 +3,13 @@
 import "dotenv/config";
 import { defineConfig } from "prisma/config";
 
+// NOTE: as installed (prisma 7.10.0), prisma/config's datasource type only
+// supports `url` and `shadowDatabaseUrl` — no `directUrl`. Supabase's
+// transaction-mode pooler (what DATABASE_URL points at, for the app's
+// runtime queries) doesn't support the statements migrations need, so
+// migrations must be run with DATABASE_URL temporarily overridden to
+// DIRECT_URL (the session-mode pooler) for that one command, e.g.:
+//   DATABASE_URL="$DIRECT_URL" npx prisma migrate deploy
 export default defineConfig({
   schema: "prisma/schema.prisma",
   migrations: {
@@ -10,10 +17,5 @@ export default defineConfig({
   },
   datasource: {
     url: process.env["DATABASE_URL"],
-    // Supabase's transaction-mode pooler (used by DATABASE_URL, for the
-    // app's runtime queries) doesn't support the schema-altering statements
-    // migrations need. DIRECT_URL is Supabase's session-mode pooler instead
-    // — same database, just unpooled enough for migrate/introspect to work.
-    directUrl: process.env["DIRECT_URL"],
   },
 });

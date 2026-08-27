@@ -24,8 +24,9 @@ these for you.
    It shows two connection strings — copy both into `.env`:
    - `DATABASE_URL` — transaction-mode pooler (port 6543, `?pgbouncer=true`) —
      what the app itself uses at runtime, serverless-friendly.
-   - `DIRECT_URL` — session-mode pooler (port 5432) — what Prisma's CLI uses
-     to run migrations (the transaction pooler doesn't support those).
+   - `DIRECT_URL` — session-mode pooler (port 5432) — used to run migrations
+     (the transaction pooler doesn't support the statements those need; see
+     "Local development" below for the exact command).
 3. Fill in your real database password in both (Project Settings → Database
    → "Reset database password" if you don't remember it).
 
@@ -55,7 +56,7 @@ these for you.
 
 ```bash
 npm install
-npx prisma migrate deploy   # applies the existing migration to your Supabase database
+npm run migrate:deploy   # applies the schema to your Supabase database
 npm run dev
 ```
 
