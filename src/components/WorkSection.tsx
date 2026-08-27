@@ -1,7 +1,13 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { addApplication, deleteApplication, setDocumentUrl, updateApplicationStatus } from "@/app/actions";
+import {
+  addApplication,
+  deleteApplication,
+  setDocumentUrl,
+  updateApplication,
+  updateApplicationStatus,
+} from "@/app/actions";
 import type { Application, Document as Doc } from "@/generated/prisma/client";
 
 const STATUS_CLASS: Record<string, string> = {
@@ -94,20 +100,88 @@ function DocCard({ kind, label, doc }: { kind: "resume" | "transcript"; label: s
   );
 }
 
+function ApplicationForm({ app, onDone }: { app?: Application; onDone: () => void }) {
+  const [pending, startTransition] = useTransition();
+
+  return (
+    <form
+      className="addForm"
+      style={{ marginTop: 0, marginBottom: 0 }}
+      action={(formData) => {
+        startTransition(async () => {
+          if (app) await updateApplication(app.id, formData);
+          else await addApplication(formData);
+          onDone();
+        });
+      }}
+    >
+      <input
+        type="text"
+        name="companyName"
+        placeholder="Company"
+        required
+        autoFocus
+        disabled={pending}
+        defaultValue={app?.companyName}
+      />
+      <input type="text" name="role" placeholder="Role (optional)" disabled={pending} defaultValue={app?.role ?? ""} />
+      <input
+        type="text"
+        name="notes"
+        placeholder="Notes (optional)"
+        disabled={pending}
+        defaultValue={app?.notes ?? ""}
+      />
+      {!app && (
+        <select name="status" defaultValue="target" disabled={pending}>
+          <option value="target">Target (not applied)</option>
+          <option value="applied">Applied</option>
+          <option value="interview">Interview</option>
+          <option value="offer">Offer</option>
+          <option value="rejected">Rejected</option>
+        </select>
+      )}
+      <button type="submit" className="btn btnSolid btnSmall" disabled={pending}>
+        {app ? "Save" : "Add"}
+      </button>
+      <button type="button" className="btn btnGhost btnSmall" onClick={onDone} disabled={pending}>
+        Cancel
+      </button>
+    </form>
+  );
+}
+
 function CompanyCard({ app }: { app: Application }) {
   const [pending, startTransition] = useTransition();
+  const [editing, setEditing] = useState(false);
+
+  if (editing) {
+    return (
+      <div className={`companyCard${app.status === "target" ? " isTarget" : ""}`}>
+        <ApplicationForm app={app} onDone={() => setEditing(false)} />
+      </div>
+    );
+  }
+
   return (
     <div className={`companyCard${app.status === "target" ? " isTarget" : ""}`} style={{ opacity: pending ? 0.5 : undefined }}>
-      <button
-        className="cardDelete"
-        aria-label="Delete application"
-        onClick={() => startTransition(() => deleteApplication(app.id))}
-      >
-        ×
-      </button>
       <div className="companyMark">{initial(app.companyName)}</div>
       <div className="companyInfo">
-        <div className="companyName">{app.companyName}</div>
+        <div className="companyNameRow">
+          <div className="companyName">{app.companyName}</div>
+          <div className="cardTopActions">
+            <button className="cardIconBtn" aria-label="Edit application" onClick={() => setEditing(true)}>
+              ✎
+            </button>
+            <button
+              className="cardIconBtn danger"
+              aria-label="Delete application"
+              onClick={() => startTransition(() => deleteApplication(app.id))}
+            >
+              ×
+            </button>
+          </div>
+        </div>
         <div className="companyRole">{app.role || "No matching role found yet"}</div>
         <select
           className={`statusPill ${STATUS_CLASS[app.status]}`}
@@ -129,6 +203,7 @@ function CompanyCard({ app }: { app: Application }) {
           <option value="offer">Offer</option>
           <option value="rejected">Rejected</option>
         </select>
+        {app.notes && <div className="companyDate">{app.notes}</div>}
         {app.appliedAt && <div className="companyDate">Applied {app.appliedAt.toLocaleDateString()}</div>}
       </div>
     </div>
@@ -137,7 +212,6 @@ function CompanyCard({ app }: { app: Application }) {
 
 function AddApplicationForm() {
   const [open, setOpen] = useState(false);
-  const [pending, startTransition] = useTransition();
 
   if (!open) {
     return (
@@ -148,32 +222,9 @@ function AddApplicationForm() {
   }
 
   return (
-    <form
-      className="addForm"
-      style={{ marginTop: 0, marginBottom: 20 }}
-      action={(formData) => {
-        startTransition(async () => {
-          await addApplication(formData);
-          setOpen(false);
-        });
-      }}
-    >
-      <input type="text" name="companyName" placeholder="Company" required autoFocus disabled={pending} />
-      <input type="text" name="role" placeholder="Role (optional)" disabled={pending} />
-      <select name="status" defaultValue="target" disabled={pending}>
-        <option value="target">Target (not applied)</option>
-        <option value="applied">Applied</option>
-        <option value="interview">Interview</option>
-        <option value="offer">Offer</option>
-        <option value="rejected">Rejected</option>
-      </select>
-      <button type="submit" className="btn btnSolid btnSmall" disabled={pending}>
-        Add
-      </button>
-      <button type="button" className="btn btnGhost btnSmall" onClick={() => setOpen(false)} disabled={pending}>
-        Cancel
-      </button>
-    </form>
+    <div style={{ marginBottom: 20 }}>
+      <ApplicationForm onDone={() => setOpen(false)} />
+    </div>
   );
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { addProject, deleteProject, updateProjectStatus } from "@/app/actions";
+import { addProject, deleteProject, updateProject, updateProjectStatus } from "@/app/actions";
 import type { Project } from "@/generated/prisma/client";
 
 const STATUS_CLASS: Record<string, string> = {
@@ -23,38 +23,102 @@ function timeAgo(date: Date) {
   return `Touched ${months} month${months > 1 ? "s" : ""} ago`;
 }
 
+function ProjectForm({ project, onDone }: { project?: Project; onDone: () => void }) {
+  const [pending, startTransition] = useTransition();
+
+  return (
+    <form
+      className="addForm"
+      style={{ marginTop: 0, marginBottom: 0 }}
+      action={(formData) => {
+        startTransition(async () => {
+          if (project) await updateProject(project.id, formData);
+          else await addProject(formData);
+          onDone();
+        });
+      }}
+    >
+      <input
+        type="text"
+        name="name"
+        placeholder="Project name"
+        required
+        autoFocus
+        disabled={pending}
+        defaultValue={project?.name}
+      />
+      <input
+        type="text"
+        name="pitch"
+        placeholder="One-line pitch"
+        disabled={pending}
+        style={{ flex: 2 }}
+        defaultValue={project?.pitch}
+      />
+      <input
+        type="text"
+        name="tags"
+        placeholder="Tags, comma separated"
+        disabled={pending}
+        defaultValue={project?.tags.join(", ")}
+      />
+      <button type="submit" className="btn btnSolid btnSmall" disabled={pending}>
+        {project ? "Save" : "Add"}
+      </button>
+      <button type="button" className="btn btnGhost btnSmall" onClick={onDone} disabled={pending}>
+        Cancel
+      </button>
+    </form>
+  );
+}
+
 function ProjectCard({ project }: { project: Project }) {
   const [pending, startTransition] = useTransition();
+  const [editing, setEditing] = useState(false);
+
+  if (editing) {
+    return (
+      <div className="projCard">
+        <ProjectForm project={project} onDone={() => setEditing(false)} />
+      </div>
+    );
+  }
+
   return (
     <div className="projCard" style={{ opacity: pending ? 0.5 : undefined }}>
-      <button
-        className="cardDelete"
-        aria-label="Delete project"
-        onClick={() => startTransition(() => deleteProject(project.id))}
-      >
-        ×
-      </button>
       <div className="projTop">
         <div className="projName">{project.name}</div>
-        <select
-          className={`statusPill ${STATUS_CLASS[project.status]}`}
-          value={project.status}
-          disabled={pending}
-          style={{ border: "none", cursor: "pointer" }}
-          onChange={(e) =>
-            startTransition(() =>
-              updateProjectStatus(
-                project.id,
-                e.target.value as "idea" | "building" | "shipped" | "paused"
+        <div className="cardTopActions">
+          <select
+            className={`statusPill ${STATUS_CLASS[project.status]}`}
+            value={project.status}
+            disabled={pending}
+            style={{ border: "none", cursor: "pointer" }}
+            onChange={(e) =>
+              startTransition(() =>
+                updateProjectStatus(
+                  project.id,
+                  e.target.value as "idea" | "building" | "shipped" | "paused"
+                )
               )
-            )
-          }
-        >
-          <option value="idea">Idea</option>
-          <option value="building">Building</option>
-          <option value="shipped">Shipped</option>
-          <option value="paused">Paused</option>
-        </select>
+            }
+          >
+            <option value="idea">Idea</option>
+            <option value="building">Building</option>
+            <option value="shipped">Shipped</option>
+            <option value="paused">Paused</option>
+          </select>
+          <button className="cardIconBtn" aria-label="Edit project" onClick={() => setEditing(true)}>
+            ✎
+          </button>
+          <button
+            className="cardIconBtn danger"
+            aria-label="Delete project"
+            onClick={() => startTransition(() => deleteProject(project.id))}
+          >
+            ×
+          </button>
+        </div>
       </div>
       {project.pitch && <div className="projPitch">{project.pitch}</div>}
       {project.tags.length > 0 && (
@@ -73,7 +137,6 @@ function ProjectCard({ project }: { project: Project }) {
 
 function AddProjectForm() {
   const [open, setOpen] = useState(false);
-  const [pending, startTransition] = useTransition();
 
   if (!open) {
     return (
@@ -84,26 +147,9 @@ function AddProjectForm() {
   }
 
   return (
-    <form
-      className="addForm"
-      style={{ marginTop: 0, marginBottom: 20 }}
-      action={(formData) => {
-        startTransition(async () => {
-          await addProject(formData);
-          setOpen(false);
-        });
-      }}
-    >
-      <input type="text" name="name" placeholder="Project name" required autoFocus disabled={pending} />
-      <input type="text" name="pitch" placeholder="One-line pitch" disabled={pending} style={{ flex: 2 }} />
-      <input type="text" name="tags" placeholder="Tags, comma separated" disabled={pending} />
-      <button type="submit" className="btn btnSolid btnSmall" disabled={pending}>
-        Add
-      </button>
-      <button type="button" className="btn btnGhost btnSmall" onClick={() => setOpen(false)} disabled={pending}>
-        Cancel
-      </button>
-    </form>
+    <div style={{ marginBottom: 20 }}>
+      <ProjectForm onDone={() => setOpen(false)} />
+    </div>
   );
 }
 

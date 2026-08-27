@@ -537,6 +537,15 @@ em {
   border: 1px solid var(--border-soft);
   padding: 6px 13px;
   border-radius: 999px;
+  transition: border-color 0.2s, color 0.2s;
+}
+button.syncChip:hover:not(:disabled) {
+  border-color: var(--border);
+  color: #fff;
+}
+button.syncChip:disabled {
+  cursor: default;
+  opacity: 0.7;
 }
 .syncDot {
   width: 6px;
@@ -633,15 +642,32 @@ em {
 .taskDue.urgent {
   color: #fff;
 }
+.taskActions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.taskEdit,
 .taskDelete {
   color: var(--muted-2);
   background: none;
   border: none;
   cursor: pointer;
-  font-size: 16px;
+  font-size: 14px;
   line-height: 1;
-  padding: 4px;
-  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  transition: color 0.2s, background 0.2s;
+}
+.taskDelete {
+  font-size: 16px;
+}
+.taskEdit:hover,
+.taskDelete:hover {
+  background: var(--surface-2);
+  color: #fff;
 }
 .taskDelete:hover {
   color: var(--st-rejected);
@@ -681,6 +707,32 @@ em {
 /* ---- schedule ---- */
 .calToolbar {
   margin-bottom: 18px;
+}
+.calWeekNav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.weekSwitcher {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.weekSwitcher .cardIconBtn {
+  width: 28px;
+  height: 28px;
+  font-size: 16px;
+  border: 1px solid var(--border-soft);
+}
+.weekLabel {
+  font-size: 13px;
+  color: var(--text);
+  min-width: 108px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 .legend {
   display: flex;
@@ -768,11 +820,34 @@ em {
   left: 3px;
   right: 3px;
   border-radius: 7px;
-  padding: 6px 8px;
+  padding: 6px 22px 6px 8px;
   font-size: 11.5px;
   line-height: 1.3;
   overflow: hidden;
   border: 1px solid transparent;
+  cursor: pointer;
+}
+.calEventDelete {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  border: none;
+  background: rgba(0, 0, 0, 0.25);
+  color: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.75;
+}
+.calEventDelete:hover {
+  opacity: 1;
+  background: rgba(0, 0, 0, 0.4);
 }
 .evTime {
   font-size: 10.5px;
@@ -863,6 +938,34 @@ em {
   align-items: flex-start;
   gap: 10px;
 }
+.cardTopActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.cardIconBtn {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: var(--muted-2);
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  transition: color 0.2s, background 0.2s;
+}
+.cardIconBtn:hover {
+  background: var(--surface-2);
+  color: #fff;
+}
+.cardIconBtn.danger:hover {
+  color: var(--st-rejected);
+}
 .projName {
   font-weight: 500;
   font-size: 15px;
@@ -913,26 +1016,6 @@ em {
 .projTouched {
   font-size: 11.5px;
   color: var(--muted-2);
-}
-.cardDelete {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-  color: var(--muted-2);
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-size: 15px;
-  line-height: 1;
-  opacity: 0;
-  transition: opacity 0.2s;
-}
-.projCard:hover .cardDelete,
-.companyCard:hover .cardDelete {
-  opacity: 1;
-}
-.cardDelete:hover {
-  color: var(--st-rejected);
 }
 
 /* ---- work ---- */
@@ -1016,6 +1099,12 @@ em {
 .companyInfo {
   flex: 1;
   min-width: 0;
+}
+.companyNameRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
 }
 .companyName {
   font-weight: 500;

@@ -68,6 +68,9 @@ model Task {
   courseName String?
   dueAt      DateTime?
   done       Boolean    @default(false)
+  // Moodle's iCal UID for this event — lets a re-import upsert instead of
+  // duplicating, and is null for tasks you added yourself.
+  moodleUid  String?    @unique
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt
 }

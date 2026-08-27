@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { addTask, deleteTask, toggleTask } from "@/app/actions";
+import { addTask, deleteTask, toggleTask, updateTask } from "@/app/actions";
 import type { Task } from "@/generated/prisma/client";
 
 function formatDue(dueAt: Date | null): { label: string; urgent: boolean } {
@@ -19,6 +19,14 @@ function formatDue(dueAt: Date | null): { label: string; urgent: boolean } {
   const weekday = dueAt.toLocaleDateString(undefined, { weekday: "short" });
   const md = dueAt.toLocaleDateString(undefined, { month: "short", day: "numeric" });
   return { label: `${weekday} ${md}`, urgent: false };
+}
+
+// datetime-local inputs need "YYYY-MM-DDTHH:mm" in *local* time, which
+// toISOString() doesn't give (it's UTC) — build it from local getters instead.
+function toDatetimeLocalValue(date: Date | null): string {
+  if (!date) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 function groupTasks(tasks: Task[]) {
@@ -56,9 +64,75 @@ function groupTasks(tasks: Task[]) {
   return { today, thisWeek, later, noDate, done };
 }
 
+function TaskForm({
+  task,
+  onDone,
+}: {
+  task?: Task;
+  onDone: () => void;
+}) {
+  const [pending, startTransition] = useTransition();
+
+  return (
+    <form
+      className="addForm"
+      action={(formData) => {
+        startTransition(async () => {
+          if (task) await updateTask(task.id, formData);
+          else await addTask(formData);
+          onDone();
+        });
+      }}
+    >
+      <input
+        type="text"
+        name="title"
+        placeholder="Task title"
+        required
+        autoFocus
+        disabled={pending}
+        defaultValue={task?.title}
+      />
+      <select name="source" defaultValue={task?.source ?? "personal"} disabled={pending}>
+        <option value="personal">Personal</option>
+        <option value="tau">University</option>
+      </select>
+      <input
+        type="text"
+        name="courseName"
+        placeholder="Course (optional)"
+        disabled={pending}
+        defaultValue={task?.courseName ?? ""}
+      />
+      <input
+        type="datetime-local"
+        name="dueAt"
+        disabled={pending}
+        defaultValue={toDatetimeLocalValue(task?.dueAt ?? null)}
+      />
+      <button type="submit" className="btn btnSolid btnSmall" disabled={pending}>
+        {task ? "Save" : "Add"}
+      </button>
+      <button type="button" className="btn btnGhost btnSmall" onClick={onDone} disabled={pending}>
+        Cancel
+      </button>
+    </form>
+  );
+}
+
 function TaskRow({ task }: { task: Task }) {
   const [pending, startTransition] = useTransition();
+  const [editing, setEditing] = useState(false);
   const due = formatDue(task.dueAt);
+
+  if (editing) {
+    return (
+      <div className="taskRow" style={{ alignItems: "flex-start" }}>
+        <TaskForm task={task} onDone={() => setEditing(false)} />
+      </div>
+    );
+  }
+
   return (
     <div className={`taskRow${task.done ? " done" : ""}`} style={{ opacity: pending ? 0.5 : undefined }}>
       <button
@@ -81,20 +155,24 @@ function TaskRow({ task }: { task: Task }) {
         </div>
       </div>
       {due.label && <div className={`taskDue${due.urgent ? " urgent" : ""}`}>{due.label}</div>}
-      <button
-        className="taskDelete"
-        aria-label="Delete task"
-        onClick={() => startTransition(() => deleteTask(task.id))}
-      >
-        ×
-      </button>
+      <div className="taskActions">
+        <button className="taskEdit" aria-label="Edit task" onClick={() => setEditing(true)}>
+          ✎
+        </button>
+        <button
+          className="taskDelete"
+          aria-label="Delete task"
+          onClick={() => startTransition(() => deleteTask(task.id))}
+        >
+          ×
+        </button>
+      </div>
     </div>
   );
 }
 
 function AddTaskForm() {
   const [open, setOpen] = useState(false);
-  const [pending, startTransition] = useTransition();
 
   if (!open) {
     return (
@@ -104,31 +182,7 @@ function AddTaskForm() {
     );
   }
 
-  return (
-    <form
-      className="addForm"
-      action={(formData) => {
-        startTransition(async () => {
-          await addTask(formData);
-          setOpen(false);
-        });
-      }}
-    >
-      <input type="text" name="title" placeholder="Task title" required autoFocus disabled={pending} />
-      <select name="source" defaultValue="personal" disabled={pending}>
-        <option value="personal">Personal</option>
-        <option value="tau">University</option>
-      </select>
-      <input type="text" name="courseName" placeholder="Course (optional)" disabled={pending} />
-      <input type="datetime-local" name="dueAt" disabled={pending} />
-      <button type="submit" className="btn btnSolid btnSmall" disabled={pending}>
-        Add
-      </button>
-      <button type="button" className="btn btnGhost btnSmall" onClick={() => setOpen(false)} disabled={pending}>
-        Cancel
-      </button>
-    </form>
-  );
+  return <TaskForm onDone={() => setOpen(false)} />;
 }
 
 export default function TaskList({ tasks }: { tasks: Task[] }) {

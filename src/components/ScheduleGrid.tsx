@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { addEvent, deleteEvent } from "@/app/actions";
+import { addEvent, deleteEvent, updateEvent } from "@/app/actions";
 import type { Event } from "@/generated/prisma/client";
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -23,7 +23,76 @@ function startOfWeek(d: Date) {
   return s;
 }
 
-function EventBlock({ ev, startHour }: { ev: Event; startHour: number }) {
+function toDatetimeLocalValue(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function EventForm({ event, onDone }: { event?: Event; onDone: () => void }) {
+  const [pending, startTransition] = useTransition();
+
+  return (
+    <form
+      className="addForm"
+      action={(formData) => {
+        startTransition(async () => {
+          if (event) await updateEvent(event.id, formData);
+          else await addEvent(formData);
+          onDone();
+        });
+      }}
+    >
+      <input
+        type="text"
+        name="title"
+        placeholder="Event title"
+        required
+        autoFocus
+        disabled={pending}
+        defaultValue={event?.title}
+      />
+      <select name="category" defaultValue={event?.category ?? "other"} disabled={pending}>
+        <option value="lecture">Lecture</option>
+        <option value="tutorial">Tutorial</option>
+        <option value="workout">Workout</option>
+        <option value="meal">Meal</option>
+        <option value="friends">Friends</option>
+        <option value="partner">Partner date</option>
+        <option value="other">Other</option>
+      </select>
+      <input
+        type="datetime-local"
+        name="startsAt"
+        required
+        disabled={pending}
+        defaultValue={event ? toDatetimeLocalValue(event.startsAt) : undefined}
+      />
+      <input
+        type="datetime-local"
+        name="endsAt"
+        required
+        disabled={pending}
+        defaultValue={event ? toDatetimeLocalValue(event.endsAt) : undefined}
+      />
+      <button type="submit" className="btn btnSolid btnSmall" disabled={pending}>
+        {event ? "Save" : "Add"}
+      </button>
+      <button type="button" className="btn btnGhost btnSmall" onClick={onDone} disabled={pending}>
+        Cancel
+      </button>
+    </form>
+  );
+}
+
+function EventBlock({
+  ev,
+  startHour,
+  onEdit,
+}: {
+  ev: Event;
+  startHour: number;
+  onEdit: (ev: Event) => void;
+}) {
   const [pending, startTransition] = useTransition();
   const startH = ev.startsAt.getHours() + ev.startsAt.getMinutes() / 60;
   const endH = ev.endsAt.getHours() + ev.endsAt.getMinutes() / 60;
@@ -34,25 +103,39 @@ function EventBlock({ ev, startHour }: { ev: Event; startHour: number }) {
   return (
     <div
       className={`calEvent ${CATEGORY_CLASS[ev.category] ?? "evOther"}`}
-      style={{ top, height, opacity: pending ? 0.4 : undefined, cursor: "pointer" }}
-      title="Click to delete"
-      onClick={() => {
-        if (confirm(`Delete "${ev.title}"?`)) {
-          startTransition(() => deleteEvent(ev.id));
-        }
-      }}
+      style={{ top, height, opacity: pending ? 0.4 : undefined }}
+      title="Click to edit"
+      onClick={() => onEdit(ev)}
     >
       <span className="evTime">
         {time(ev.startsAt)}–{time(ev.endsAt)}
       </span>
       {ev.title}
+      <button
+        className="calEventDelete"
+        aria-label={`Delete ${ev.title}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          startTransition(() => deleteEvent(ev.id));
+        }}
+      >
+        ×
+      </button>
     </div>
   );
 }
 
-function AddEventForm() {
+function AddEventForm({ editingEvent, onDone }: { editingEvent: Event | null; onDone: () => void }) {
   const [open, setOpen] = useState(false);
-  const [pending, startTransition] = useTransition();
+
+  if (editingEvent) {
+    return (
+      <div style={{ marginTop: 14 }}>
+        <div className="taskGroupH">Editing event</div>
+        <EventForm event={editingEvent} onDone={onDone} />
+      </div>
+    );
+  }
 
   if (!open) {
     return (
@@ -63,71 +146,71 @@ function AddEventForm() {
   }
 
   return (
-    <form
-      className="addForm"
-      action={(formData) => {
-        startTransition(async () => {
-          await addEvent(formData);
-          setOpen(false);
-        });
-      }}
-    >
-      <input type="text" name="title" placeholder="Event title" required autoFocus disabled={pending} />
-      <select name="category" defaultValue="other" disabled={pending}>
-        <option value="lecture">Lecture</option>
-        <option value="tutorial">Tutorial</option>
-        <option value="workout">Workout</option>
-        <option value="meal">Meal</option>
-        <option value="friends">Friends</option>
-        <option value="partner">Partner date</option>
-        <option value="other">Other</option>
-      </select>
-      <input type="datetime-local" name="startsAt" required disabled={pending} />
-      <input type="datetime-local" name="endsAt" required disabled={pending} />
-      <button type="submit" className="btn btnSolid btnSmall" disabled={pending}>
-        Add
-      </button>
-      <button type="button" className="btn btnGhost btnSmall" onClick={() => setOpen(false)} disabled={pending}>
-        Cancel
-      </button>
-    </form>
+    <div style={{ marginTop: 14 }}>
+      <EventForm onDone={() => setOpen(false)} />
+    </div>
   );
 }
 
+function formatWeekLabel(sunday: Date, saturday: Date, isCurrentWeek: boolean) {
+  if (isCurrentWeek) return "This week";
+  const fmt = (d: Date) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return `${fmt(sunday)} – ${fmt(saturday)}`;
+}
+
 export default function ScheduleGrid({ events }: { events: Event[] }) {
+  const [weekOffset, setWeekOffset] = useState(0);
+  const [editingEvent, setEditingEvent] = useState<Event | null>(null);
   const now = useMemo(() => new Date(), []);
-  const sunday = useMemo(() => startOfWeek(now), [now]);
   const todayIdx = now.getDay();
+
+  const sunday = useMemo(() => {
+    const s = startOfWeek(now);
+    s.setDate(s.getDate() + weekOffset * 7);
+    return s;
+  }, [now, weekOffset]);
+  const saturday = useMemo(() => {
+    const s = new Date(sunday);
+    s.setDate(s.getDate() + 6);
+    return s;
+  }, [sunday]);
+
+  const weekEvents = useMemo(() => {
+    const weekEnd = new Date(sunday);
+    weekEnd.setDate(weekEnd.getDate() + 7);
+    return events.filter((ev) => ev.startsAt >= sunday && ev.startsAt < weekEnd);
+  }, [events, sunday]);
 
   const { startHour, endHour } = useMemo(() => {
     let min = 7;
     let max = 22;
-    for (const ev of events) {
+    for (const ev of weekEvents) {
       min = Math.min(min, ev.startsAt.getHours());
       max = Math.max(max, ev.endsAt.getHours() + (ev.endsAt.getMinutes() > 0 ? 1 : 0));
     }
     return { startHour: Math.max(0, min), endHour: Math.min(24, Math.max(max, min + 1)) };
-  }, [events]);
+  }, [weekEvents]);
 
   const days = useMemo(() => {
     return Array.from({ length: 7 }, (_, d) => {
       const date = new Date(sunday);
       date.setDate(sunday.getDate() + d);
-      const dayEvents = events.filter((ev) => {
+      const dayEvents = weekEvents.filter((ev) => {
         const evDay = new Date(ev.startsAt.getFullYear(), ev.startsAt.getMonth(), ev.startsAt.getDate());
         return evDay.getTime() === date.getTime();
       });
       return { date, events: dayEvents };
     });
-  }, [sunday, events]);
+  }, [sunday, weekEvents]);
 
   const hours = Array.from({ length: endHour - startHour }, (_, i) => startHour + i);
   const nowH = now.getHours() + now.getMinutes() / 60;
-  const showNowLine = nowH >= startHour && nowH <= endHour;
+  const isCurrentWeek = weekOffset === 0;
+  const showNowLine = isCurrentWeek && nowH >= startHour && nowH <= endHour;
 
   return (
     <div>
-      <div className="calToolbar">
+      <div className="calToolbar calWeekNav">
         <div className="legend">
           <div className="legendItem">
             <span className="legendSwatch" style={{ background: "var(--c-lecture)" }} />
@@ -154,13 +237,28 @@ export default function ScheduleGrid({ events }: { events: Event[] }) {
             Partner date
           </div>
         </div>
+
+        <div className="weekSwitcher">
+          <button className="cardIconBtn" aria-label="Previous week" onClick={() => setWeekOffset((w) => w - 1)}>
+            ‹
+          </button>
+          <span className="weekLabel">{formatWeekLabel(sunday, saturday, isCurrentWeek)}</span>
+          <button className="cardIconBtn" aria-label="Next week" onClick={() => setWeekOffset((w) => w + 1)}>
+            ›
+          </button>
+          {!isCurrentWeek && (
+            <button className="btn btnGhost btnSmall" onClick={() => setWeekOffset(0)}>
+              Today
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="calScroll">
         <div className="calGrid">
           <div className="calCorner" />
           {days.map((d, i) => (
-            <div key={i} className={`calDayHead${i === todayIdx ? " isToday" : ""}`}>
+            <div key={i} className={`calDayHead${isCurrentWeek && i === todayIdx ? " isToday" : ""}`}>
               <span className="dname">{DAY_NAMES[i]}</span>
               <span className="dnum">{d.date.getDate()}</span>
             </div>
@@ -172,8 +270,10 @@ export default function ScheduleGrid({ events }: { events: Event[] }) {
               {days.map((d, dayIdx) => (
                 <div key={dayIdx} className="calCell">
                   {h === startHour &&
-                    d.events.map((ev) => <EventBlock key={ev.id} ev={ev} startHour={startHour} />)}
-                  {h === startHour && dayIdx === todayIdx && showNowLine && (
+                    d.events.map((ev) => (
+                      <EventBlock key={ev.id} ev={ev} startHour={startHour} onEdit={setEditingEvent} />
+                    ))}
+                  {h === startHour && isCurrentWeek && dayIdx === todayIdx && showNowLine && (
                     <div className="nowLine" style={{ top: (nowH - startHour) * HOUR_H }} />
                   )}
                 </div>
@@ -183,7 +283,7 @@ export default function ScheduleGrid({ events }: { events: Event[] }) {
         </div>
       </div>
 
-      <AddEventForm />
+      <AddEventForm editingEvent={editingEvent} onDone={() => setEditingEvent(null)} />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import SiteChrome from "@/components/SiteChrome";
 import HeroWave from "@/components/HeroWave";
 import Reveal from "@/components/Reveal";
 import TaskList from "@/components/TaskList";
+import TauSyncControl from "@/components/TauSyncControl";
 import ScheduleGrid from "@/components/ScheduleGrid";
 import ProjectGrid from "@/components/ProjectGrid";
 import WorkSection from "@/components/WorkSection";
@@ -126,10 +127,7 @@ export default async function Home() {
               <p className="hubSub">
                 Synced from TAU Moodle, plus everything personal you add yourself — one sorted list.
               </p>
-              <div className="syncChip">
-                <span className="syncDot" />
-                TAU sync not connected yet — add tasks manually for now
-              </div>
+              <TauSyncControl />
             </div>
           </Reveal>
           <Reveal delayed>
