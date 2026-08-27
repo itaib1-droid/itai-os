@@ -10,6 +10,7 @@ import {
   listGoogleEvents,
   updateGoogleEvent,
 } from "@/lib/google-calendar";
+import { getSignedUrl, removeFile, uploadFile } from "@/lib/storage";
 
 // Every action re-checks the session server-side — the middleware gates
 // page navigation, but Server Actions are their own entry point and are
@@ -208,15 +209,30 @@ export async function syncGoogleCalendar() {
   const seen = new Set<string>();
 
   for (const g of googleEvents) {
-    // All-day events expose `date` rather than `dateTime`; the weekly grid is
-    // time-based, so skip them rather than rendering a bogus midnight block.
-    const startRaw = g.start?.dateTime;
-    const endRaw = g.end?.dateTime;
-    if (!g.id || g.status === "cancelled" || !startRaw || !endRaw) continue;
+    if (!g.id || g.status === "cancelled") continue;
 
-    const startsAt = new Date(startRaw);
-    const endsAt = new Date(endRaw);
+    // Timed events carry `dateTime`; all-day events carry a plain `date`
+    // instead. Both are imported — all-day ones render in their own row above
+    // the hour grid rather than being forced into a midnight slot.
+    const allDay = !g.start?.dateTime;
+    const startRaw = g.start?.dateTime ?? g.start?.date;
+    const endRaw = g.end?.dateTime ?? g.end?.date;
+    if (!startRaw || !endRaw) continue;
+
+    // A date-only value parses as UTC midnight, which can land on the previous
+    // day in a positive-offset timezone — build it as a local date instead.
+    const toDate = (raw: string) => {
+      if (!allDay) return new Date(raw);
+      const [y, m, d] = raw.split("-").map(Number);
+      return new Date(y, (m ?? 1) - 1, d ?? 1);
+    };
+
+    const startsAt = toDate(startRaw);
+    let endsAt = toDate(endRaw);
     if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) continue;
+    // Google's all-day end date is exclusive; step back so a one-day event
+    // doesn't appear to span into the next day.
+    if (allDay) endsAt = new Date(endsAt.getTime() - 1);
 
     seen.add(g.id);
     const title = g.summary?.trim() || "(no title)";
@@ -226,12 +242,20 @@ export async function syncGoogleCalendar() {
       // Keep whatever category was set locally — Google has no equivalent field.
       await prisma.event.update({
         where: { googleEventId: g.id },
-        data: { title, startsAt, endsAt },
+        data: { title, startsAt, endsAt, allDay },
       });
       updated++;
     } else {
       await prisma.event.create({
-        data: { title, startsAt, endsAt, category: "other", source: "google", googleEventId: g.id },
+        data: {
+          title,
+          startsAt,
+          endsAt,
+          allDay,
+          category: "other",
+          source: "google",
+          googleEventId: g.id,
+        },
       });
       imported++;
     }
@@ -352,17 +376,91 @@ export async function updateApplication(id: string, formData: FormData) {
   refresh();
 }
 
-// ---- Documents (resume / transcript — stored as a link for now; real file
-// upload via Supabase Storage can replace this once that's wired up) ----
+// ---- Documents ----
+//
+// Two flavours, both represented by the same row shape:
+//   • an uploaded file living in private Supabase Storage (storagePath set)
+//   • an external link the user pasted (fileUrl set, storagePath null)
+//
+// resume/transcript are singletons (applicationId null); job_description rows
+// are scoped to one application. The singleton rule is enforced here rather
+// than by a DB constraint, since it only applies to the null-application rows.
 
-export async function setDocumentUrl(kind: "resume" | "transcript", formData: FormData) {
+type DocKind = "resume" | "transcript" | "job_description";
+
+async function findExistingDoc(kind: DocKind, applicationId: string | null) {
+  return prisma.document.findFirst({
+    where: { kind, applicationId },
+    orderBy: { updatedAt: "desc" },
+  });
+}
+
+/** Replaces whatever document currently occupies this slot. */
+async function replaceDoc(
+  kind: DocKind,
+  applicationId: string | null,
+  data: { fileUrl: string; fileName: string | null; storagePath: string | null }
+) {
+  const existing = await findExistingDoc(kind, applicationId);
+
+  if (existing) {
+    // Drop the old blob so the bucket doesn't accumulate orphans.
+    if (existing.storagePath && existing.storagePath !== data.storagePath) {
+      await removeFile(existing.storagePath);
+    }
+    await prisma.document.update({ where: { id: existing.id }, data });
+  } else {
+    await prisma.document.create({ data: { kind, applicationId, ...data } });
+  }
+}
+
+export async function setDocumentUrl(kind: DocKind, formData: FormData) {
   await requireOwner();
   const fileUrl = String(formData.get("fileUrl") ?? "").trim();
+  const applicationId = String(formData.get("applicationId") ?? "") || null;
   if (!fileUrl) return;
-  await prisma.document.upsert({
-    where: { kind },
-    update: { fileUrl },
-    create: { kind, fileUrl },
-  });
+
+  await replaceDoc(kind, applicationId, { fileUrl, fileName: null, storagePath: null });
   refresh();
+}
+
+export async function uploadDocument(formData: FormData) {
+  await requireOwner();
+
+  const kind = String(formData.get("kind") ?? "") as DocKind;
+  if (!["resume", "transcript", "job_description"].includes(kind)) {
+    throw new Error("Unknown document type");
+  }
+  const applicationId = String(formData.get("applicationId") ?? "") || null;
+
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) throw new Error("No file selected");
+  if (file.size > 20 * 1024 * 1024) throw new Error("File is larger than 20MB");
+
+  const prefix = applicationId ? `applications/${applicationId}` : kind;
+  const { storagePath, fileName } = await uploadFile(prefix, file);
+
+  await replaceDoc(kind, applicationId, { fileUrl: "", fileName, storagePath });
+  refresh();
+}
+
+export async function deleteDocument(id: string) {
+  await requireOwner();
+  const doc = await prisma.document.findUnique({ where: { id } });
+  if (!doc) return;
+  if (doc.storagePath) await removeFile(doc.storagePath);
+  await prisma.document.delete({ where: { id } });
+  refresh();
+}
+
+/**
+ * Mints a short-lived signed URL on demand. Signed URLs expire, so they're
+ * generated at click time rather than baked into the rendered page.
+ */
+export async function getDocumentUrl(id: string): Promise<string | null> {
+  await requireOwner();
+  const doc = await prisma.document.findUnique({ where: { id } });
+  if (!doc) return null;
+  if (doc.storagePath) return getSignedUrl(doc.storagePath);
+  return doc.fileUrl || null;
 }

@@ -98,6 +98,9 @@ model Event {
   endsAt        DateTime
   source        EventSource   @default(manual)
   googleEventId String?       @unique
+  // Google all-day events carry a date with no time. They can't be placed in
+  // the hour grid, so they render in a separate all-day row above it.
+  allDay        Boolean       @default(false)
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 }
@@ -134,6 +137,7 @@ model Application {
   status      ApplicationStatus @default(target)
   appliedAt   DateTime?
   notes       String?
+  documents   Document[]
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
 }
@@ -141,11 +145,23 @@ model Application {
 enum DocumentKind {
   resume
   transcript
+  job_description
 }
 
 model Document {
-  id        String       @id @default(cuid())
-  kind      DocumentKind @unique
-  fileUrl   String
-  updatedAt DateTime     @updatedAt
+  id            String       @id @default(cuid())
+  // No longer unique on its own: resume/transcript are singletons (enforced in
+  // the action layer), while job_description rows are scoped per application.
+  kind          DocumentKind
+  // Either an external link the user pasted, or "" when the file lives in
+  // Supabase Storage — in that case storagePath is set and access goes
+  // through a short-lived signed URL, since the bucket is private.
+  fileUrl       String
+  fileName      String?
+  storagePath   String?
+  applicationId String?
+  application   Application? @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  updatedAt     DateTime     @updatedAt
+
+  @@index([applicationId])
 }

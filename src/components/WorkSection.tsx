@@ -1,13 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import {
-  addApplication,
-  deleteApplication,
-  setDocumentUrl,
-  updateApplication,
-  updateApplicationStatus,
-} from "@/app/actions";
+import { addApplication, deleteApplication, updateApplication, updateApplicationStatus } from "@/app/actions";
+import DocumentSlot from "@/components/DocumentSlot";
 import type { Application, Document as Doc } from "@/generated/prisma/client";
 
 const STATUS_CLASS: Record<string, string> = {
@@ -20,84 +15,6 @@ const STATUS_CLASS: Record<string, string> = {
 
 function initial(name: string) {
   return name.trim().charAt(0).toUpperCase() || "?";
-}
-
-function DocCard({ kind, label, doc }: { kind: "resume" | "transcript"; label: string; doc: Doc | undefined }) {
-  const [editing, setEditing] = useState(false);
-  const [pending, startTransition] = useTransition();
-
-  const icon = (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
-      <path d="M7 3h7l5 5v13H7z" />
-      <path d="M14 3v5h5M9 13h6M9 17h6" />
-    </svg>
-  );
-
-  if (editing || !doc) {
-    return (
-      <form
-        className="docCard"
-        style={{ flexDirection: "column", alignItems: "stretch", gap: 8 }}
-        action={(formData) => {
-          startTransition(async () => {
-            await setDocumentUrl(kind, formData);
-            setEditing(false);
-          });
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 13 }}>
-          <div className="docIcon">{icon}</div>
-          <div className="docName">{label}</div>
-        </div>
-        <div style={{ display: "flex", gap: 8 }}>
-          <input
-            type="url"
-            name="fileUrl"
-            placeholder="Paste a link (Drive, Dropbox…)"
-            defaultValue={doc?.fileUrl ?? ""}
-            required
-            disabled={pending}
-            style={{
-              flex: 1,
-              background: "var(--surface-2)",
-              border: "1px solid var(--border-soft)",
-              borderRadius: 8,
-              color: "#fff",
-              fontSize: 12.5,
-              padding: "8px 10px",
-            }}
-          />
-          <button type="submit" className="btn btnSolid btnSmall" disabled={pending}>
-            Save
-          </button>
-          {doc && (
-            <button type="button" className="btn btnGhost btnSmall" onClick={() => setEditing(false)}>
-              Cancel
-            </button>
-          )}
-        </div>
-      </form>
-    );
-  }
-
-  return (
-    <div className="docCard" onClick={() => setEditing(true)} style={{ cursor: "pointer" }}>
-      <div className="docIcon">{icon}</div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div className="docName">{label}</div>
-        <div className="docMeta">Updated {doc.updatedAt.toLocaleDateString()}</div>
-      </div>
-      <a
-        href={doc.fileUrl}
-        target="_blank"
-        rel="noreferrer"
-        onClick={(e) => e.stopPropagation()}
-        style={{ color: "var(--muted)", fontSize: 12 }}
-      >
-        Open ↗
-      </a>
-    </div>
-  );
 }
 
 function ApplicationForm({ app, onDone }: { app?: Application; onDone: () => void }) {
@@ -151,7 +68,7 @@ function ApplicationForm({ app, onDone }: { app?: Application; onDone: () => voi
   );
 }
 
-function CompanyCard({ app }: { app: Application }) {
+function CompanyCard({ app, jobDoc }: { app: Application; jobDoc: Doc | undefined }) {
   const [pending, startTransition] = useTransition();
   const [editing, setEditing] = useState(false);
 
@@ -205,6 +122,13 @@ function CompanyCard({ app }: { app: Application }) {
         </select>
         {app.notes && <div className="companyDate">{app.notes}</div>}
         {app.appliedAt && <div className="companyDate">Applied {app.appliedAt.toLocaleDateString()}</div>}
+        <DocumentSlot
+          kind="job_description"
+          label="Job description"
+          doc={jobDoc}
+          applicationId={app.id}
+          compact
+        />
       </div>
     </div>
   );
@@ -237,14 +161,16 @@ export default function WorkSection({
 }) {
   const applied = applications.filter((a) => a.status !== "target");
   const targets = applications.filter((a) => a.status === "target");
-  const resume = documents.find((d) => d.kind === "resume");
-  const transcript = documents.find((d) => d.kind === "transcript");
+  const resume = documents.find((d) => d.kind === "resume" && !d.applicationId);
+  const transcript = documents.find((d) => d.kind === "transcript" && !d.applicationId);
+  const jobDocFor = (appId: string) =>
+    documents.find((d) => d.kind === "job_description" && d.applicationId === appId);
 
   return (
     <div>
       <div className="docRow">
-        <DocCard kind="resume" label="Resume" doc={resume} />
-        <DocCard kind="transcript" label="TAU Transcript" doc={transcript} />
+        <DocumentSlot kind="resume" label="Resume" doc={resume} />
+        <DocumentSlot kind="transcript" label="TAU Transcript" doc={transcript} />
       </div>
 
       <div className="workGroup">
@@ -254,7 +180,7 @@ export default function WorkSection({
         ) : (
           <div className="companyGrid">
             {applied.map((a) => (
-              <CompanyCard key={a.id} app={a} />
+              <CompanyCard key={a.id} app={a} jobDoc={jobDocFor(a.id)} />
             ))}
           </div>
         )}
@@ -269,7 +195,7 @@ export default function WorkSection({
         ) : (
           <div className="companyGrid">
             {targets.map((a) => (
-              <CompanyCard key={a.id} app={a} />
+              <CompanyCard key={a.id} app={a} jobDoc={jobDocFor(a.id)} />
             ))}
           </div>
         )}

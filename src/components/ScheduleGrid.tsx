@@ -181,27 +181,40 @@ export default function ScheduleGrid({ events }: { events: Event[] }) {
     return events.filter((ev) => ev.startsAt >= sunday && ev.startsAt < weekEnd);
   }, [events, sunday]);
 
+  const timedEvents = useMemo(() => weekEvents.filter((e) => !e.allDay), [weekEvents]);
+  const allDayEvents = useMemo(() => weekEvents.filter((e) => e.allDay), [weekEvents]);
+
   const { startHour, endHour } = useMemo(() => {
     let min = 7;
     let max = 22;
-    for (const ev of weekEvents) {
+    for (const ev of timedEvents) {
       min = Math.min(min, ev.startsAt.getHours());
       max = Math.max(max, ev.endsAt.getHours() + (ev.endsAt.getMinutes() > 0 ? 1 : 0));
     }
     return { startHour: Math.max(0, min), endHour: Math.min(24, Math.max(max, min + 1)) };
-  }, [weekEvents]);
+  }, [timedEvents]);
+
+  const sameDay = (a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
   const days = useMemo(() => {
     return Array.from({ length: 7 }, (_, d) => {
       const date = new Date(sunday);
       date.setDate(sunday.getDate() + d);
-      const dayEvents = weekEvents.filter((ev) => {
-        const evDay = new Date(ev.startsAt.getFullYear(), ev.startsAt.getMonth(), ev.startsAt.getDate());
-        return evDay.getTime() === date.getTime();
-      });
-      return { date, events: dayEvents };
+      return {
+        date,
+        events: timedEvents.filter((ev) => sameDay(ev.startsAt, date)),
+        // An all-day event can span days, so show it on every day it covers.
+        allDay: allDayEvents.filter((ev) => {
+          const s = new Date(ev.startsAt.getFullYear(), ev.startsAt.getMonth(), ev.startsAt.getDate());
+          const e = new Date(ev.endsAt.getFullYear(), ev.endsAt.getMonth(), ev.endsAt.getDate());
+          return date >= s && date <= e;
+        }),
+      };
     });
-  }, [sunday, weekEvents]);
+  }, [sunday, timedEvents, allDayEvents]);
+
+  const hasAllDay = allDayEvents.length > 0;
 
   const hours = Array.from({ length: endHour - startHour }, (_, i) => startHour + i);
   const nowH = now.getHours() + now.getMinutes() / 60;
@@ -263,6 +276,26 @@ export default function ScheduleGrid({ events }: { events: Event[] }) {
               <span className="dnum">{d.date.getDate()}</span>
             </div>
           ))}
+
+          {hasAllDay && (
+            <div style={{ display: "contents" }}>
+              <div className="calHour calAllDayLabel">all-day</div>
+              {days.map((d, dayIdx) => (
+                <div key={`allday-${dayIdx}`} className="calCell calAllDayCell">
+                  {d.allDay.map((ev) => (
+                    <button
+                      key={ev.id}
+                      className={`calAllDayEvent ${CATEGORY_CLASS[ev.category] ?? "evOther"}`}
+                      title={`${ev.title} — click to edit`}
+                      onClick={() => setEditingEvent(ev)}
+                    >
+                      {ev.title}
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
 
           {hours.map((h) => (
             <div key={`hour-${h}`} style={{ display: "contents" }}>
