@@ -1,0 +1,8 @@
+# Keep the source upload small — Vercel installs deps and builds remotely,
+# so none of this needs to be shipped. Without this, the CLI walks ~1GB of
+# local build artifacts and the upload stalls before the build ever starts.
+node_modules
+.next
+.git
+src/generated
+*.tsbuildinfo
