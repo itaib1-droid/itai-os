@@ -7,6 +7,8 @@ import { authConfig } from "@/auth.config";
 // Edge-safe config (see auth.config.ts) — no Prisma import in this file.
 export default NextAuth(authConfig).auth;
 
+// api/cron is excluded because the scheduled job has no session to present —
+// it authenticates with a shared secret inside the route itself instead.
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|sign-in|api/auth).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|sign-in|api/auth|api/cron).*)"],
 };

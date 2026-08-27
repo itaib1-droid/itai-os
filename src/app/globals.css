@@ -837,6 +837,12 @@ button.syncChip:disabled {
 }
 .calEvent {
   position: absolute;
+  /* Events live in their day's first hour cell and overflow downward across
+     the later ones. Those later cells are position:relative and come after in
+     DOM order, so without an explicit z-index they paint on top and swallow
+     every click — the event stays visible (the cells are transparent) but is
+     unclickable. Stays below .calDayHead (2) and .nowLine (4). */
+  z-index: 1;
   left: 3px;
   right: 3px;
   border-radius: 7px;

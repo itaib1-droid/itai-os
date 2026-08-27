@@ -1,17 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import * as ical from "node-ical";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
-import {
-  createGoogleEvent,
-  deleteGoogleEvent,
-  listGoogleEvents,
-  updateGoogleEvent,
-} from "@/lib/google-calendar";
+import { createGoogleEvent, deleteGoogleEvent, updateGoogleEvent } from "@/lib/google-calendar";
+import { importMoodleIcs, runGoogleSync, syncMoodleFromUrl } from "@/lib/sync";
 import { getSignedUrl, removeFile, uploadFile } from "@/lib/storage";
-import { categorizeFromTitle, type EventCategoryValue } from "@/lib/categorize";
+import { type EventCategoryValue } from "@/lib/categorize";
 
 // Every action re-checks the session server-side — the middleware gates
 // page navigation, but Server Actions are their own entry point and are
@@ -65,50 +60,19 @@ export async function deleteTask(id: string) {
   refresh();
 }
 
-// Strips Moodle's leading course-code prefix ("0368217006 - Logic...") down
-// to just the course name, when the category string matches that shape.
-function cleanCourseName(raw: string): string {
-  return raw.replace(/^\s*\d+\s*-\s*/, "").trim() || raw;
-}
-
 export async function importTauTasks(icsText: string) {
   await requireOwner();
-
-  const parsed = ical.sync.parseICS(icsText);
-  let imported = 0;
-  let updated = 0;
-  let skipped = 0;
-
-  for (const key of Object.keys(parsed)) {
-    const raw = parsed[key];
-    if (!raw || raw.type !== "VEVENT") continue;
-    // node-ical's CalendarResponse index signature is typed as
-    // `CalendarComponent | VCalendar`, which doesn't narrow cleanly on
-    // `type === "VEVENT"` — safe to assert since we just checked it above.
-    const ev = raw as ical.VEvent;
-
-    const uid = ev.uid;
-    const title = ev.summary ? String(ev.summary) : null;
-    const start = ev.start ? new Date(ev.start as unknown as string) : null;
-    if (!uid || !title || !start || Number.isNaN(start.getTime())) {
-      skipped++;
-      continue;
-    }
-    const categories = Array.isArray(ev.categories) ? ev.categories : [];
-    const courseName = categories.length > 0 ? cleanCourseName(String(categories[0])) : null;
-
-    const existing = await prisma.task.findUnique({ where: { moodleUid: String(uid) } });
-    await prisma.task.upsert({
-      where: { moodleUid: String(uid) },
-      update: { title, dueAt: start, courseName },
-      create: { title, dueAt: start, courseName, source: "tau", moodleUid: String(uid) },
-    });
-    if (existing) updated++;
-    else imported++;
-  }
-
+  const result = await importMoodleIcs(icsText);
   refresh();
-  return { imported, updated, skipped };
+  return result;
+}
+
+/** Pulls the Moodle feed directly, for the "sync now" button. */
+export async function syncMoodleNow() {
+  await requireOwner();
+  const result = await syncMoodleFromUrl();
+  refresh();
+  return result;
 }
 
 // ---- Events ----
@@ -192,93 +156,49 @@ export async function updateEvent(id: string, formData: FormData) {
   refresh();
 }
 
-/**
- * Pulls Google Calendar into the local Event table for a window around today.
- * Deletions on Google are mirrored locally for google-sourced events only, so
- * an event you created here is never silently removed by a pull.
- */
 export async function syncGoogleCalendar() {
   await requireOwner();
-
-  const timeMin = new Date();
-  timeMin.setDate(timeMin.getDate() - 60);
-  const timeMax = new Date();
-  timeMax.setDate(timeMax.getDate() + 180);
-
-  const googleEvents = await listGoogleEvents(timeMin, timeMax);
-
-  let imported = 0;
-  let updated = 0;
-  let removed = 0;
-  const seen = new Set<string>();
-
-  for (const g of googleEvents) {
-    if (!g.id || g.status === "cancelled") continue;
-
-    // Timed events carry `dateTime`; all-day events carry a plain `date`
-    // instead. Both are imported — all-day ones render in their own row above
-    // the hour grid rather than being forced into a midnight slot.
-    const allDay = !g.start?.dateTime;
-    const startRaw = g.start?.dateTime ?? g.start?.date;
-    const endRaw = g.end?.dateTime ?? g.end?.date;
-    if (!startRaw || !endRaw) continue;
-
-    // A date-only value parses as UTC midnight, which can land on the previous
-    // day in a positive-offset timezone — build it as a local date instead.
-    const toDate = (raw: string) => {
-      if (!allDay) return new Date(raw);
-      const [y, m, d] = raw.split("-").map(Number);
-      return new Date(y, (m ?? 1) - 1, d ?? 1);
-    };
-
-    const startsAt = toDate(startRaw);
-    let endsAt = toDate(endRaw);
-    if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) continue;
-    // Google's all-day end date is exclusive; step back so a one-day event
-    // doesn't appear to span into the next day.
-    if (allDay) endsAt = new Date(endsAt.getTime() - 1);
-
-    seen.add(g.id);
-    const title = g.summary?.trim() || "(no title)";
-    const existing = await prisma.event.findUnique({ where: { googleEventId: g.id } });
-
-    if (existing) {
-      // Keep whatever category was set locally — Google has no equivalent field.
-      await prisma.event.update({
-        where: { googleEventId: g.id },
-        data: { title, startsAt, endsAt, allDay },
-      });
-      updated++;
-    } else {
-      await prisma.event.create({
-        data: {
-          title,
-          startsAt,
-          endsAt,
-          allDay,
-          // Google has no category field, so infer one from the title. Only
-          // on create — a category set by hand here must survive later syncs.
-          category: categorizeFromTitle(title),
-          source: "google",
-          googleEventId: g.id,
-        },
-      });
-      imported++;
-    }
-  }
-
-  const staleGoogleEvents = await prisma.event.findMany({
-    where: { source: "google", startsAt: { gte: timeMin, lte: timeMax } },
+  const result = await runGoogleSync();
+  await prisma.syncState.upsert({
+    where: { id: "singleton" },
+    update: { lastSyncedAt: new Date() },
+    create: { id: "singleton" },
   });
-  for (const local of staleGoogleEvents) {
-    if (local.googleEventId && !seen.has(local.googleEventId)) {
-      await prisma.event.delete({ where: { id: local.id } });
-      removed++;
-    }
+  refresh();
+  return result;
+}
+
+const AUTO_SYNC_INTERVAL_MS = 15 * 60 * 1000;
+
+/**
+ * Runs a sync on page load, but only if one hasn't run recently. The scheduled
+ * job can only be as frequent as the free tier allows, so this closes the gap:
+ * whenever the page is actually open, the data is at most 15 minutes stale.
+ * Returns null when the throttle skips it, so the UI can stay quiet.
+ */
+export async function autoSyncIfStale() {
+  await requireOwner();
+
+  const state = await prisma.syncState.findUnique({ where: { id: "singleton" } });
+  if (state && Date.now() - state.lastSyncedAt.getTime() < AUTO_SYNC_INTERVAL_MS) {
+    return null;
   }
 
+  // Claim the slot before doing the work, so two tabs opening together don't
+  // both kick off a full sync.
+  await prisma.syncState.upsert({
+    where: { id: "singleton" },
+    update: { lastSyncedAt: new Date() },
+    create: { id: "singleton" },
+  });
+
+  const [google, moodle] = await Promise.allSettled([runGoogleSync(), syncMoodleFromUrl()]);
   refresh();
-  return { imported, updated, removed };
+
+  return {
+    google: google.status === "fulfilled" ? google.value : null,
+    moodle: moodle.status === "fulfilled" ? moodle.value : null,
+  };
 }
 
 // ---- Projects ----

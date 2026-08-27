@@ -6,6 +6,7 @@ import Reveal from "@/components/Reveal";
 import TaskList from "@/components/TaskList";
 import TauSyncControl from "@/components/TauSyncControl";
 import GoogleSyncControl from "@/components/GoogleSyncControl";
+import AutoSync from "@/components/AutoSync";
 import ScheduleGrid from "@/components/ScheduleGrid";
 import ProjectGrid from "@/components/ProjectGrid";
 import WorkSection from "@/components/WorkSection";
@@ -42,6 +43,7 @@ export default async function Home() {
 
   return (
     <>
+      <AutoSync />
       <div className="grain" />
       <div className="bgVignette" />
       <SiteChrome />

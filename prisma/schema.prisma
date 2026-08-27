@@ -168,3 +168,10 @@ model Document {
 
   @@index([applicationId])
 }
+
+/// Single-row bookkeeping for the background sync, so a page load can decide
+/// whether a refresh is due without hammering Google on every render.
+model SyncState {
+  id           String   @id @default("singleton")
+  lastSyncedAt DateTime @default(now())
+}

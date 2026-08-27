@@ -1,0 +1,31 @@
+name: Scheduled sync
+
+# Vercel's Hobby plan only fires cron once per day, so the schedule lives here
+# instead. GitHub rounds each run up to a billed minute, and a private repo
+# gets 2,000 free minutes/month — every 15 minutes would be ~2,880 and would
+# stop partway through the month, so this runs every 30 (~1,440, comfortably
+# inside the quota). The app also syncs on load, so data is fresh on arrival
+# regardless of where this lands between runs.
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch: # lets you trigger a sync by hand from the Actions tab
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Trigger sync endpoint
+        run: |
+          code=$(curl -sS -o /tmp/out.json -w '%{http_code}' \
+            --max-time 90 \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            "${{ secrets.SYNC_URL }}")
+          echo "HTTP $code"
+          cat /tmp/out.json
+          echo
+          if [ "$code" != "200" ]; then
+            echo "::error::Sync failed with HTTP $code"
+            exit 1
+          fi
