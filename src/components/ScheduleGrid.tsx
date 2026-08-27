@@ -9,12 +9,30 @@ const HOUR_H = 54;
 const CATEGORY_CLASS: Record<string, string> = {
   lecture: "evLecture",
   tutorial: "evTutorial",
+  exam: "evExam",
+  study: "evStudy",
   workout: "evWorkout",
   meal: "evMeal",
   friends: "evFriends",
   partner: "evPartner",
+  personal: "evPersonal",
   other: "evOther",
 };
+
+// Single source of truth for the legend and the category dropdown, so the two
+// can't drift apart as categories are added.
+const CATEGORIES: Array<{ value: string; label: string; varName: string }> = [
+  { value: "lecture", label: "Lecture", varName: "--c-lecture" },
+  { value: "tutorial", label: "Tutorial", varName: "--c-tutorial" },
+  { value: "exam", label: "Exam", varName: "--c-exam" },
+  { value: "study", label: "Study", varName: "--c-study" },
+  { value: "workout", label: "Workout", varName: "--c-workout" },
+  { value: "meal", label: "Meal", varName: "--c-meal" },
+  { value: "friends", label: "Friends", varName: "--c-friends" },
+  { value: "partner", label: "Partner", varName: "--c-partner" },
+  { value: "personal", label: "Personal", varName: "--c-personal" },
+  { value: "other", label: "Other", varName: "--muted" },
+];
 
 function startOfWeek(d: Date) {
   const s = new Date(d);
@@ -52,13 +70,11 @@ function EventForm({ event, onDone }: { event?: Event; onDone: () => void }) {
         defaultValue={event?.title}
       />
       <select name="category" defaultValue={event?.category ?? "other"} disabled={pending}>
-        <option value="lecture">Lecture</option>
-        <option value="tutorial">Tutorial</option>
-        <option value="workout">Workout</option>
-        <option value="meal">Meal</option>
-        <option value="friends">Friends</option>
-        <option value="partner">Partner date</option>
-        <option value="other">Other</option>
+        {CATEGORIES.map((c) => (
+          <option key={c.value} value={c.value}>
+            {c.label}
+          </option>
+        ))}
       </select>
       <input
         type="datetime-local"
@@ -225,30 +241,12 @@ export default function ScheduleGrid({ events }: { events: Event[] }) {
     <div>
       <div className="calToolbar calWeekNav">
         <div className="legend">
-          <div className="legendItem">
-            <span className="legendSwatch" style={{ background: "var(--c-lecture)" }} />
-            Lecture
-          </div>
-          <div className="legendItem">
-            <span className="legendSwatch" style={{ background: "var(--c-tutorial)" }} />
-            Tutorial
-          </div>
-          <div className="legendItem">
-            <span className="legendSwatch" style={{ background: "var(--c-workout)" }} />
-            Workout
-          </div>
-          <div className="legendItem">
-            <span className="legendSwatch" style={{ background: "var(--c-meal)" }} />
-            Meal
-          </div>
-          <div className="legendItem">
-            <span className="legendSwatch" style={{ background: "var(--c-friends)" }} />
-            Friends
-          </div>
-          <div className="legendItem">
-            <span className="legendSwatch" style={{ background: "var(--c-partner)" }} />
-            Partner date
-          </div>
+          {CATEGORIES.map((c) => (
+            <div key={c.value} className="legendItem">
+              <span className="legendSwatch" style={{ background: `var(${c.varName})` }} />
+              {c.label}
+            </div>
+          ))}
         </div>
 
         <div className="weekSwitcher">

@@ -78,10 +78,13 @@ model Task {
 enum EventCategory {
   lecture
   tutorial
+  exam
+  study
   workout
   meal
   friends
   partner
+  personal
   other
 }
 

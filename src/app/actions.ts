@@ -11,6 +11,7 @@ import {
   updateGoogleEvent,
 } from "@/lib/google-calendar";
 import { getSignedUrl, removeFile, uploadFile } from "@/lib/storage";
+import { categorizeFromTitle, type EventCategoryValue } from "@/lib/categorize";
 
 // Every action re-checks the session server-side — the middleware gates
 // page navigation, but Server Actions are their own entry point and are
@@ -111,15 +112,6 @@ export async function importTauTasks(icsText: string) {
 }
 
 // ---- Events ----
-
-type EventCategoryValue =
-  | "lecture"
-  | "tutorial"
-  | "workout"
-  | "meal"
-  | "friends"
-  | "partner"
-  | "other";
 
 function readEventForm(formData: FormData) {
   const title = String(formData.get("title") ?? "").trim();
@@ -252,7 +244,9 @@ export async function syncGoogleCalendar() {
           startsAt,
           endsAt,
           allDay,
-          category: "other",
+          // Google has no category field, so infer one from the title. Only
+          // on create — a category set by hand here must survive later syncs.
+          category: categorizeFromTitle(title),
           source: "google",
           googleEventId: g.id,
         },

@@ -14,12 +14,15 @@ body {
   --surface: rgba(255, 255, 255, 0.035);
   --surface-2: rgba(255, 255, 255, 0.06);
 
-  --c-lecture: #93a8cc;
-  --c-tutorial: #7fb4b0;
+  --c-exam: #e08a8a;
+  --c-partner: #e0a583;
+  --c-meal: #ccb46e;
   --c-workout: #8fbf9a;
-  --c-meal: #c7b47e;
-  --c-friends: #ab9bce;
-  --c-partner: #d19d8b;
+  --c-tutorial: #7fb4b0;
+  --c-personal: #8aa8b8;
+  --c-lecture: #93a8cc;
+  --c-study: #9a93d6;
+  --c-friends: #c093cc;
 
   --st-applied: #93a8cc;
   --st-interview: #c7b47e;
@@ -909,14 +912,29 @@ button.syncChip:disabled {
   border-color: rgba(199, 180, 126, 0.28);
 }
 .evFriends {
-  background: rgba(171, 155, 206, 0.1);
+  background: rgba(192, 147, 204, 0.12);
   color: var(--c-friends);
-  border-color: rgba(171, 155, 206, 0.28);
+  border-color: rgba(192, 147, 204, 0.3);
 }
 .evPartner {
-  background: rgba(209, 157, 139, 0.14);
+  background: rgba(224, 165, 131, 0.14);
   color: var(--c-partner);
-  border-color: rgba(209, 157, 139, 0.4);
+  border-color: rgba(224, 165, 131, 0.4);
+}
+.evExam {
+  background: rgba(224, 138, 138, 0.16);
+  color: var(--c-exam);
+  border-color: rgba(224, 138, 138, 0.45);
+}
+.evStudy {
+  background: rgba(154, 147, 214, 0.13);
+  color: var(--c-study);
+  border-color: rgba(154, 147, 214, 0.32);
+}
+.evPersonal {
+  background: rgba(138, 168, 184, 0.12);
+  color: var(--c-personal);
+  border-color: rgba(138, 168, 184, 0.3);
 }
 .evOther {
   background: var(--surface-2);
