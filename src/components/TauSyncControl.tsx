@@ -48,7 +48,11 @@ export default function TauSyncControl() {
           e.target.value = "";
         }}
       />
-      {pending ? "Importing…" : status ? `Synced: ${status}` : "Sync from TAU — upload .ics export"}
+      {pending
+        ? "Importing…"
+        : status
+          ? `Moodle import: ${status}`
+          : "Import deadlines from Moodle — upload .ics export"}
     </button>
   );
 }

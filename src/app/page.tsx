@@ -5,6 +5,7 @@ import HeroWave from "@/components/HeroWave";
 import Reveal from "@/components/Reveal";
 import TaskList from "@/components/TaskList";
 import TauSyncControl from "@/components/TauSyncControl";
+import GoogleSyncControl from "@/components/GoogleSyncControl";
 import ScheduleGrid from "@/components/ScheduleGrid";
 import ProjectGrid from "@/components/ProjectGrid";
 import WorkSection from "@/components/WorkSection";
@@ -145,10 +146,7 @@ export default async function Home() {
               <p className="hubSub">
                 Two-way sync with Google Calendar — edit it here or there, it stays in sync automatically.
               </p>
-              <div className="syncChip">
-                <span className="syncDot" />
-                Google Calendar sync not connected yet — add events manually for now
-              </div>
+              <GoogleSyncControl />
             </div>
           </Reveal>
           <Reveal delayed>

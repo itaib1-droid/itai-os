@@ -4,6 +4,12 @@ import { revalidatePath } from "next/cache";
 import * as ical from "node-ical";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
+import {
+  createGoogleEvent,
+  deleteGoogleEvent,
+  listGoogleEvents,
+  updateGoogleEvent,
+} from "@/lib/google-calendar";
 
 // Every action re-checks the session server-side — the middleware gates
 // page navigation, but Server Actions are their own entry point and are
@@ -105,59 +111,144 @@ export async function importTauTasks(icsText: string) {
 
 // ---- Events ----
 
-export async function addEvent(formData: FormData) {
-  await requireOwner();
+type EventCategoryValue =
+  | "lecture"
+  | "tutorial"
+  | "workout"
+  | "meal"
+  | "friends"
+  | "partner"
+  | "other";
+
+function readEventForm(formData: FormData) {
   const title = String(formData.get("title") ?? "").trim();
   const startsAtRaw = String(formData.get("startsAt") ?? "");
   const endsAtRaw = String(formData.get("endsAt") ?? "");
-  if (!title || !startsAtRaw || !endsAtRaw) return;
-  const category = String(formData.get("category") ?? "other") as
-    | "lecture"
-    | "tutorial"
-    | "workout"
-    | "meal"
-    | "friends"
-    | "partner"
-    | "other";
+  if (!title || !startsAtRaw || !endsAtRaw) return null;
+  return {
+    title,
+    category: String(formData.get("category") ?? "other") as EventCategoryValue,
+    startsAt: new Date(startsAtRaw),
+    endsAt: new Date(endsAtRaw),
+  };
+}
+
+// Google pushes are best-effort: a Calendar outage (or the API not being
+// enabled yet) must never make the local edit fail or get rolled back. The
+// local database stays the source of truth; a later "Sync now" reconciles.
+async function tryPushToGoogle<T>(op: () => Promise<T>): Promise<T | null> {
+  try {
+    return await op();
+  } catch (err) {
+    console.error("Google Calendar push failed (local change kept):", err);
+    return null;
+  }
+}
+
+export async function addEvent(formData: FormData) {
+  await requireOwner();
+  const input = readEventForm(formData);
+  if (!input) return;
+
+  const googleEventId = await tryPushToGoogle(() => createGoogleEvent(input));
 
   await prisma.event.create({
-    data: {
-      title,
-      category,
-      startsAt: new Date(startsAtRaw),
-      endsAt: new Date(endsAtRaw),
-      source: "manual",
-    },
+    data: { ...input, source: "manual", googleEventId },
   });
   refresh();
 }
 
 export async function deleteEvent(id: string) {
   await requireOwner();
+  const existing = await prisma.event.findUnique({ where: { id } });
+  if (existing?.googleEventId) {
+    await tryPushToGoogle(() => deleteGoogleEvent(existing.googleEventId!));
+  }
   await prisma.event.delete({ where: { id } });
   refresh();
 }
 
 export async function updateEvent(id: string, formData: FormData) {
   await requireOwner();
-  const title = String(formData.get("title") ?? "").trim();
-  const startsAtRaw = String(formData.get("startsAt") ?? "");
-  const endsAtRaw = String(formData.get("endsAt") ?? "");
-  if (!title || !startsAtRaw || !endsAtRaw) return;
-  const category = String(formData.get("category") ?? "other") as
-    | "lecture"
-    | "tutorial"
-    | "workout"
-    | "meal"
-    | "friends"
-    | "partner"
-    | "other";
+  const input = readEventForm(formData);
+  if (!input) return;
 
-  await prisma.event.update({
-    where: { id },
-    data: { title, category, startsAt: new Date(startsAtRaw), endsAt: new Date(endsAtRaw) },
-  });
+  const existing = await prisma.event.findUnique({ where: { id } });
+  let googleEventId = existing?.googleEventId ?? null;
+
+  if (googleEventId) {
+    await tryPushToGoogle(() => updateGoogleEvent(googleEventId!, input));
+  } else {
+    // Locally-created while Google was unreachable — adopt it into Google now.
+    googleEventId = await tryPushToGoogle(() => createGoogleEvent(input));
+  }
+
+  await prisma.event.update({ where: { id }, data: { ...input, googleEventId } });
   refresh();
+}
+
+/**
+ * Pulls Google Calendar into the local Event table for a window around today.
+ * Deletions on Google are mirrored locally for google-sourced events only, so
+ * an event you created here is never silently removed by a pull.
+ */
+export async function syncGoogleCalendar() {
+  await requireOwner();
+
+  const timeMin = new Date();
+  timeMin.setDate(timeMin.getDate() - 60);
+  const timeMax = new Date();
+  timeMax.setDate(timeMax.getDate() + 180);
+
+  const googleEvents = await listGoogleEvents(timeMin, timeMax);
+
+  let imported = 0;
+  let updated = 0;
+  let removed = 0;
+  const seen = new Set<string>();
+
+  for (const g of googleEvents) {
+    // All-day events expose `date` rather than `dateTime`; the weekly grid is
+    // time-based, so skip them rather than rendering a bogus midnight block.
+    const startRaw = g.start?.dateTime;
+    const endRaw = g.end?.dateTime;
+    if (!g.id || g.status === "cancelled" || !startRaw || !endRaw) continue;
+
+    const startsAt = new Date(startRaw);
+    const endsAt = new Date(endRaw);
+    if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) continue;
+
+    seen.add(g.id);
+    const title = g.summary?.trim() || "(no title)";
+    const existing = await prisma.event.findUnique({ where: { googleEventId: g.id } });
+
+    if (existing) {
+      // Keep whatever category was set locally — Google has no equivalent field.
+      await prisma.event.update({
+        where: { googleEventId: g.id },
+        data: { title, startsAt, endsAt },
+      });
+      updated++;
+    } else {
+      await prisma.event.create({
+        data: { title, startsAt, endsAt, category: "other", source: "google", googleEventId: g.id },
+      });
+      imported++;
+    }
+  }
+
+  const staleGoogleEvents = await prisma.event.findMany({
+    where: { source: "google", startsAt: { gte: timeMin, lte: timeMax } },
+  });
+  for (const local of staleGoogleEvents) {
+    if (local.googleEventId && !seen.has(local.googleEventId)) {
+      await prisma.event.delete({ where: { id: local.id } });
+      removed++;
+    }
+  }
+
+  refresh();
+  return { imported, updated, removed };
 }
 
 // ---- Projects ----
