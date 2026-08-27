@@ -46,7 +46,15 @@ function toDatetimeLocalValue(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function EventForm({ event, onDone }: { event?: Event; onDone: () => void }) {
+function EventForm({
+  event,
+  onDone,
+  sameTitleCount = 0,
+}: {
+  event?: Event;
+  onDone: () => void;
+  sameTitleCount?: number;
+}) {
   const [pending, startTransition] = useTransition();
 
   return (
@@ -90,6 +98,12 @@ function EventForm({ event, onDone }: { event?: Event; onDone: () => void }) {
         disabled={pending}
         defaultValue={event ? toDatetimeLocalValue(event.endsAt) : undefined}
       />
+      {event && sameTitleCount > 1 && (
+        <label className="applyAllLabel">
+          <input type="checkbox" name="applyToAll" disabled={pending} />
+          Apply category to all {sameTitleCount} events named “{event.title}”
+        </label>
+      )}
       <button type="submit" className="btn btnSolid btnSmall" disabled={pending}>
         {event ? "Save" : "Add"}
       </button>
@@ -141,14 +155,22 @@ function EventBlock({
   );
 }
 
-function AddEventForm({ editingEvent, onDone }: { editingEvent: Event | null; onDone: () => void }) {
+function AddEventForm({
+  editingEvent,
+  onDone,
+  sameTitleCount,
+}: {
+  editingEvent: Event | null;
+  onDone: () => void;
+  sameTitleCount: number;
+}) {
   const [open, setOpen] = useState(false);
 
   if (editingEvent) {
     return (
       <div style={{ marginTop: 14 }}>
         <div className="taskGroupH">Editing event</div>
-        <EventForm event={editingEvent} onDone={onDone} />
+        <EventForm event={editingEvent} onDone={onDone} sameTitleCount={sameTitleCount} />
       </div>
     );
   }
@@ -232,6 +254,13 @@ export default function ScheduleGrid({ events }: { events: Event[] }) {
 
   const hasAllDay = allDayEvents.length > 0;
 
+  // Counted over every event, not just the visible week — recurring course
+  // events span the whole semester.
+  const sameTitleCount = useMemo(
+    () => (editingEvent ? events.filter((e) => e.title === editingEvent.title).length : 0),
+    [events, editingEvent]
+  );
+
   const hours = Array.from({ length: endHour - startHour }, (_, i) => startHour + i);
   const nowH = now.getHours() + now.getMinutes() / 60;
   const isCurrentWeek = weekOffset === 0;
@@ -314,7 +343,11 @@ export default function ScheduleGrid({ events }: { events: Event[] }) {
         </div>
       </div>
 
-      <AddEventForm editingEvent={editingEvent} onDone={() => setEditingEvent(null)} />
+      <AddEventForm
+        editingEvent={editingEvent}
+        onDone={() => setEditingEvent(null)}
+        sameTitleCount={sameTitleCount}
+      />
     </div>
   );
 }

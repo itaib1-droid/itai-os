@@ -177,6 +177,18 @@ export async function updateEvent(id: string, formData: FormData) {
   }
 
   await prisma.event.update({ where: { id }, data: { ...input, googleEventId } });
+
+  // Recurring course events arrive as many separate rows sharing one title, so
+  // fixing the category one occurrence at a time would be unusable. Matching is
+  // on the *original* title, since the edit may also have renamed this one.
+  // Only the category is propagated — never times, which differ per occurrence.
+  if (formData.get("applyToAll") === "on" && existing) {
+    await prisma.event.updateMany({
+      where: { title: existing.title, id: { not: id } },
+      data: { category: input.category },
+    });
+  }
+
   refresh();
 }
 
