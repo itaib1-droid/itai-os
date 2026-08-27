@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["hnd1"],
+  "functions": {
+    "src/app/api/cron/sync/route.ts": {
+      "maxDuration": 60
+    }
+  }
+}

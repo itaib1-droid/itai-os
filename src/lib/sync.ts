@@ -15,8 +15,9 @@ function cleanCourseName(raw: string): string {
 
 export async function importMoodleIcs(icsText: string) {
   const parsed = ical.sync.parseICS(icsText);
-  let imported = 0;
-  let updated = 0;
+
+  type Row = { uid: string; title: string; dueAt: Date; courseName: string | null };
+  const rows: Row[] = [];
   let skipped = 0;
 
   for (const key of Object.keys(parsed)) {
@@ -32,21 +33,55 @@ export async function importMoodleIcs(icsText: string) {
       continue;
     }
     const categories = Array.isArray(ev.categories) ? ev.categories : [];
-    const courseName = categories.length > 0 ? cleanCourseName(String(categories[0])) : null;
-
-    const existing = await prisma.task.findUnique({ where: { moodleUid: String(uid) } });
-    await prisma.task.upsert({
-      where: { moodleUid: String(uid) },
-      // `done` is intentionally not touched: re-importing must never un-tick
-      // something already completed.
-      update: { title, dueAt: start, courseName },
-      create: { title, dueAt: start, courseName, source: "tau", moodleUid: String(uid) },
+    rows.push({
+      uid: String(uid),
+      title,
+      dueAt: start,
+      courseName: categories.length > 0 ? cleanCourseName(String(categories[0])) : null,
     });
-    if (existing) updated++;
-    else imported++;
   }
 
-  return { imported, updated, skipped };
+  // Same batching rationale as runGoogleSync: read once, then write only what
+  // genuinely differs.
+  const existing = await prisma.task.findMany({
+    where: { moodleUid: { in: rows.map((r) => r.uid) } },
+    select: { id: true, moodleUid: true, title: true, dueAt: true, courseName: true },
+  });
+  const byUid = new Map(existing.filter((t) => t.moodleUid).map((t) => [t.moodleUid as string, t]));
+
+  const toCreate = rows.filter((r) => !byUid.has(r.uid));
+  const toUpdate = rows.filter((r) => {
+    const cur = byUid.get(r.uid);
+    if (!cur) return false;
+    return (
+      cur.title !== r.title ||
+      cur.dueAt?.getTime() !== r.dueAt.getTime() ||
+      cur.courseName !== r.courseName
+    );
+  });
+
+  if (toCreate.length > 0) {
+    await prisma.task.createMany({
+      data: toCreate.map((r) => ({
+        title: r.title,
+        dueAt: r.dueAt,
+        courseName: r.courseName,
+        source: "tau" as const,
+        moodleUid: r.uid,
+      })),
+      skipDuplicates: true,
+    });
+  }
+  for (const r of toUpdate) {
+    // `done` is deliberately untouched: re-importing must never un-tick
+    // something already completed.
+    await prisma.task.update({
+      where: { moodleUid: r.uid },
+      data: { title: r.title, dueAt: r.dueAt, courseName: r.courseName },
+    });
+  }
+
+  return { imported: toCreate.length, updated: toUpdate.length, skipped };
 }
 
 /** Fetches the private Moodle calendar feed and imports it. */
@@ -74,9 +109,30 @@ export async function runGoogleSync() {
 
   const googleEvents = await listGoogleEvents(timeMin, timeMax);
 
-  let imported = 0;
-  let updated = 0;
-  let removed = 0;
+  // Load the whole local window in one query and diff in memory. Doing a
+  // findUnique + update per event instead meant ~2 round trips x hundreds of
+  // events; with the database in another region that alone blew past the
+  // function timeout. Routine syncs now issue a couple of queries, because
+  // almost nothing actually changes between runs.
+  const localEvents = await prisma.event.findMany({
+    where: { source: "google", startsAt: { gte: timeMin, lte: timeMax } },
+    select: { id: true, googleEventId: true, title: true, startsAt: true, endsAt: true, allDay: true },
+  });
+  const localByGoogleId = new Map(
+    localEvents.filter((e) => e.googleEventId).map((e) => [e.googleEventId as string, e])
+  );
+
+  type NewEvent = {
+    title: string;
+    startsAt: Date;
+    endsAt: Date;
+    allDay: boolean;
+    category: ReturnType<typeof categorizeFromTitle>;
+    source: "google";
+    googleEventId: string;
+  };
+  const toCreate: NewEvent[] = [];
+  const toUpdate: Array<{ id: string; title: string; startsAt: Date; endsAt: Date; allDay: boolean }> = [];
   const seen = new Set<string>();
 
   for (const g of googleEvents) {
@@ -103,43 +159,51 @@ export async function runGoogleSync() {
 
     seen.add(g.id);
     const title = g.summary?.trim() || "(no title)";
-    const existing = await prisma.event.findUnique({ where: { googleEventId: g.id } });
+    const existing = localByGoogleId.get(g.id);
 
-    if (existing) {
-      // Category is left alone — Google has no such field, and a value chosen
-      // by hand here must survive every later sync.
-      await prisma.event.update({
-        where: { googleEventId: g.id },
-        data: { title, startsAt, endsAt, allDay },
+    if (!existing) {
+      toCreate.push({
+        title,
+        startsAt,
+        endsAt,
+        allDay,
+        category: categorizeFromTitle(title),
+        source: "google",
+        googleEventId: g.id,
       });
-      updated++;
-    } else {
-      await prisma.event.create({
-        data: {
-          title,
-          startsAt,
-          endsAt,
-          allDay,
-          category: categorizeFromTitle(title),
-          source: "google",
-          googleEventId: g.id,
-        },
-      });
-      imported++;
+      continue;
     }
+
+    // Only write when something actually differs — the common case is that
+    // nothing has, and skipping those writes is what keeps the job fast.
+    // Category is deliberately excluded: Google has no such field, and a value
+    // chosen by hand here must survive every later sync.
+    const changed =
+      existing.title !== title ||
+      existing.startsAt.getTime() !== startsAt.getTime() ||
+      existing.endsAt.getTime() !== endsAt.getTime() ||
+      existing.allDay !== allDay;
+    if (changed) toUpdate.push({ id: existing.id, title, startsAt, endsAt, allDay });
   }
 
-  // Mirror Google-side deletions, but only for events that came from Google —
-  // never one created here.
-  const localGoogleEvents = await prisma.event.findMany({
-    where: { source: "google", startsAt: { gte: timeMin, lte: timeMax } },
-  });
-  for (const local of localGoogleEvents) {
-    if (local.googleEventId && !seen.has(local.googleEventId)) {
-      await prisma.event.delete({ where: { id: local.id } });
-      removed++;
-    }
+  // Events that vanished from Google. Only source=google rows are considered,
+  // so an event created here is never removed by a pull.
+  const staleIds = localEvents
+    .filter((e) => e.googleEventId && !seen.has(e.googleEventId))
+    .map((e) => e.id);
+
+  if (toCreate.length > 0) {
+    await prisma.event.createMany({ data: toCreate, skipDuplicates: true });
+  }
+  if (staleIds.length > 0) {
+    await prisma.event.deleteMany({ where: { id: { in: staleIds } } });
+  }
+  // Each changed row needs its own values, so these can't collapse into one
+  // statement — but there are normally very few of them.
+  for (const u of toUpdate) {
+    const { id, ...data } = u;
+    await prisma.event.update({ where: { id }, data });
   }
 
-  return { imported, updated, removed };
+  return { imported: toCreate.length, updated: toUpdate.length, removed: staleIds.length };
 }
