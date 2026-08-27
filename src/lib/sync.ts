@@ -143,19 +143,22 @@ export async function runGoogleSync() {
     const endRaw = g.end?.dateTime ?? g.end?.date;
     if (!startRaw || !endRaw) continue;
 
-    // A date-only value parses as UTC midnight, which lands on the previous
-    // day in a positive-offset timezone — build it as a local date instead.
-    const toDate = (raw: string) => {
-      if (!allDay) return new Date(raw);
+    // An all-day event is a calendar *date*, not an instant, so it must not be
+    // subject to timezone conversion: anchor both ends at UTC midnight and read
+    // them back with getUTC* in the UI. Storing a local midnight (or an
+    // end-of-day 23:59:59) instead makes the day shift when the reader's offset
+    // differs from the writer's — which put every all-day event on two days.
+    const toUtcMidnight = (raw: string) => {
       const [y, m, d] = raw.split("-").map(Number);
-      return new Date(y, (m ?? 1) - 1, d ?? 1);
+      return new Date(Date.UTC(y, (m ?? 1) - 1, d ?? 1));
     };
 
-    const startsAt = toDate(startRaw);
-    let endsAt = toDate(endRaw);
+    const startsAt = allDay ? toUtcMidnight(startRaw) : new Date(startRaw);
+    let endsAt = allDay ? toUtcMidnight(endRaw) : new Date(endRaw);
     if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) continue;
-    // Google's all-day end date is exclusive.
-    if (allDay) endsAt = new Date(endsAt.getTime() - 1);
+    // Google's all-day end date is exclusive; step back a whole day so endsAt
+    // is the last day the event actually covers, still at UTC midnight.
+    if (allDay) endsAt = new Date(endsAt.getTime() - 86_400_000);
 
     seen.add(g.id);
     const title = g.summary?.trim() || "(no title)";

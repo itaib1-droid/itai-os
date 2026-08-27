@@ -34,6 +34,17 @@ const CATEGORIES: Array<{ value: string; label: string; varName: string }> = [
   { value: "other", label: "Other", varName: "--muted" },
 ];
 
+// Comparable YYYYMMDD number for a calendar day. All-day events are stored as
+// UTC-midnight date markers, so their day must be read in UTC — reading it in
+// local time shifts it by a day for any non-zero offset, which previously made
+// every all-day event render on two dates. Timed events are real instants and
+// are read locally, as intended.
+function dayKey(d: Date, utc = false): number {
+  return utc
+    ? d.getUTCFullYear() * 10000 + d.getUTCMonth() * 100 + d.getUTCDate()
+    : d.getFullYear() * 10000 + d.getMonth() * 100 + d.getDate();
+}
+
 function startOfWeek(d: Date) {
   const s = new Date(d);
   s.setHours(0, 0, 0, 0);
@@ -215,8 +226,16 @@ export default function ScheduleGrid({ events }: { events: Event[] }) {
 
   const weekEvents = useMemo(() => {
     const weekEnd = new Date(sunday);
-    weekEnd.setDate(weekEnd.getDate() + 7);
-    return events.filter((ev) => ev.startsAt >= sunday && ev.startsAt < weekEnd);
+    weekEnd.setDate(weekEnd.getDate() + 6);
+    const from = dayKey(sunday);
+    const to = dayKey(weekEnd);
+    return events.filter((ev) =>
+      ev.allDay
+        ? // Overlap test: a multi-day event belongs to this week if any part of
+          // its span falls inside it, not only its first day.
+          dayKey(ev.startsAt, true) <= to && dayKey(ev.endsAt, true) >= from
+        : dayKey(ev.startsAt) >= from && dayKey(ev.startsAt) <= to
+    );
   }, [events, sunday]);
 
   const timedEvents = useMemo(() => weekEvents.filter((e) => !e.allDay), [weekEvents]);
@@ -244,9 +263,8 @@ export default function ScheduleGrid({ events }: { events: Event[] }) {
         events: timedEvents.filter((ev) => sameDay(ev.startsAt, date)),
         // An all-day event can span days, so show it on every day it covers.
         allDay: allDayEvents.filter((ev) => {
-          const s = new Date(ev.startsAt.getFullYear(), ev.startsAt.getMonth(), ev.startsAt.getDate());
-          const e = new Date(ev.endsAt.getFullYear(), ev.endsAt.getMonth(), ev.endsAt.getDate());
-          return date >= s && date <= e;
+          const col = dayKey(date);
+          return col >= dayKey(ev.startsAt, true) && col <= dayKey(ev.endsAt, true);
         }),
       };
     });
