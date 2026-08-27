@@ -10,5 +10,10 @@ export default defineConfig({
   },
   datasource: {
     url: process.env["DATABASE_URL"],
+    // Supabase's transaction-mode pooler (used by DATABASE_URL, for the
+    // app's runtime queries) doesn't support the schema-altering statements
+    // migrations need. DIRECT_URL is Supabase's session-mode pooler instead
+    // — same database, just unpooled enough for migrate/introspect to work.
+    directUrl: process.env["DIRECT_URL"],
   },
 });
