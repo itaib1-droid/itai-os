@@ -11,16 +11,16 @@ export default function Reveal({
   delayed?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
+  // Lazy initial state (not an effect) for the no-IntersectionObserver
+  // fallback, since that's a one-time environment check, not something that
+  // changes after mount.
+  const [visible, setVisible] = useState(
+    () => typeof window !== "undefined" && !("IntersectionObserver" in window)
+  );
 
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
-
-    if (!("IntersectionObserver" in window)) {
-      setVisible(true);
-      return;
-    }
+    if (!el || visible) return;
 
     const io = new IntersectionObserver(
       (entries) => {
@@ -62,7 +62,7 @@ export default function Reveal({
       document.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
     };
-  }, []);
+  }, [visible]);
 
   return (
     <div

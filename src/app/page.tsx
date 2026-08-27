@@ -19,20 +19,21 @@ export default async function Home() {
     prisma.document.findMany(),
   ]);
 
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const weekOut = new Date(startOfToday);
+  weekOut.setDate(weekOut.getDate() + 7);
+
   const openTasks = tasks.filter((t) => !t.done);
   const dueToday = openTasks.filter((t) => {
     if (!t.dueAt) return false;
-    const now = new Date();
     return (
       t.dueAt.getFullYear() === now.getFullYear() &&
       t.dueAt.getMonth() === now.getMonth() &&
       t.dueAt.getDate() === now.getDate()
     );
   }).length;
-  const now = new Date();
-  const weekOut = new Date(now);
-  weekOut.setDate(weekOut.getDate() + 7);
-  const eventsThisWeek = events.filter((e) => e.startsAt >= now && e.startsAt < weekOut).length;
+  const eventsThisWeek = events.filter((e) => e.startsAt >= startOfToday && e.startsAt < weekOut).length;
   const applicationsInFlight = applications.filter(
     (a) => a.status === "applied" || a.status === "interview"
   ).length;
@@ -92,7 +93,7 @@ export default async function Home() {
                   <path d="M8 3v4M16 3v4M3.5 10h17" />
                 </svg>
                 <span>
-                  <b>{eventsThisWeek}</b> events this week
+                  <b>{eventsThisWeek}</b> event{eventsThisWeek === 1 ? "" : "s"} this week
                 </span>
               </div>
               <div className="qstat">
