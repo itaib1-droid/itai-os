@@ -1348,3 +1348,56 @@ button.syncChip:disabled {
     transition: none !important;
   }
 }
+
+/* ---- public legal pages (privacy / terms) ---- */
+.legalPage {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 96px 24px 80px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.7;
+}
+.legalPage h1 {
+  color: #fff;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  font-size: clamp(1.8rem, 4vw, 2.4rem);
+}
+.legalPage h2 {
+  color: #fff;
+  font-weight: 500;
+  font-size: 1.05rem;
+  letter-spacing: -0.01em;
+  margin: 34px 0 8px;
+}
+.legalPage p,
+.legalPage ul {
+  margin-bottom: 12px;
+}
+.legalPage ul {
+  padding-left: 20px;
+}
+.legalPage li {
+  margin-bottom: 6px;
+}
+.legalPage strong {
+  color: #e6e6e6;
+  font-weight: 500;
+}
+.legalPage a {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.legalMeta {
+  font-size: 12.5px;
+  color: var(--muted-2);
+  margin-top: 8px;
+}
+.legalBack {
+  margin-top: 44px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-soft);
+  font-size: 13px;
+}
