@@ -46,6 +46,18 @@ export async function GET(req: Request) {
 
   revalidatePath("/");
 
-  const bothFailed = google.status === "rejected" && moodle.status === "rejected";
-  return NextResponse.json(body, { status: bothFailed ? 502 : 200 });
+  // Report non-OK if *any* source failed, not only if both did. Returning 200
+  // on a partial failure let a broken Google token go unnoticed for days while
+  // the scheduled job kept reporting success. The sources still run
+  // independently above — this only affects how the outcome is reported, so a
+  // failing provider is visible instead of silent.
+  const failed = [
+    google.status === "rejected" ? "google" : null,
+    moodle.status === "rejected" ? "moodle" : null,
+  ].filter(Boolean);
+
+  return NextResponse.json(
+    { ...body, failed },
+    { status: failed.length > 0 ? 502 : 200 }
+  );
 }
