@@ -60,19 +60,33 @@ export async function deleteTask(id: string) {
   refresh();
 }
 
-export async function importTauTasks(icsText: string) {
+export type ImportOutcome =
+  | { ok: true; imported: number; updated: number; skipped: number }
+  | { ok: false; error: string };
+
+export async function importTauTasks(icsText: string): Promise<ImportOutcome> {
   await requireOwner();
-  const result = await importMoodleIcs(icsText);
-  refresh();
-  return result;
+  try {
+    const result = await importMoodleIcs(icsText);
+    refresh();
+    return { ok: true, ...result };
+  } catch (err) {
+    console.error("Moodle import failed:", err);
+    return { ok: false, error: err instanceof Error ? err.message.slice(0, 160) : "Import failed" };
+  }
 }
 
 /** Pulls the Moodle feed directly, for the "sync now" button. */
-export async function syncMoodleNow() {
+export async function syncMoodleNow(): Promise<ImportOutcome> {
   await requireOwner();
-  const result = await syncMoodleFromUrl();
-  refresh();
-  return result;
+  try {
+    const result = await syncMoodleFromUrl();
+    refresh();
+    return { ok: true, ...result };
+  } catch (err) {
+    console.error("Moodle sync failed:", err);
+    return { ok: false, error: err instanceof Error ? err.message.slice(0, 160) : "Sync failed" };
+  }
 }
 
 // ---- Events ----
@@ -156,16 +170,35 @@ export async function updateEvent(id: string, formData: FormData) {
   refresh();
 }
 
-export async function syncGoogleCalendar() {
+// Server Action errors are deliberately masked in production — the browser
+// receives an opaque digest, not the real message — so a thrown error surfaced
+// to the user as "Minified React error #441" instead of anything useful.
+// These sync actions therefore *return* failures as values, which serialize
+// intact, so the UI can show the actual reason.
+export type SyncOutcome =
+  | { ok: true; imported: number; updated: number; removed: number }
+  | { ok: false; error: string };
+
+export async function syncGoogleCalendar(): Promise<SyncOutcome> {
   await requireOwner();
-  const result = await runGoogleSync();
-  await prisma.syncState.upsert({
-    where: { id: "singleton" },
-    update: { lastSyncedAt: new Date() },
-    create: { id: "singleton" },
-  });
-  refresh();
-  return result;
+  try {
+    const result = await runGoogleSync();
+    await prisma.syncState.upsert({
+      where: { id: "singleton" },
+      update: { lastSyncedAt: new Date() },
+      create: { id: "singleton" },
+    });
+    refresh();
+    return { ok: true, ...result };
+  } catch (err) {
+    console.error("Google sync failed:", err);
+    const raw = err instanceof Error ? err.message : String(err);
+    // Turn Google's raw OAuth failure into something actionable.
+    const friendly = /invalid_grant|expired or revoked/i.test(raw)
+      ? "Google access expired — sign out and sign in again to reconnect."
+      : raw.slice(0, 160);
+    return { ok: false, error: friendly };
+  }
 }
 
 const AUTO_SYNC_INTERVAL_MS = 15 * 60 * 1000;

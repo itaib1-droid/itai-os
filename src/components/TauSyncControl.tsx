@@ -13,16 +13,16 @@ export default function TauSyncControl() {
     reader.onload = () => {
       const text = String(reader.result ?? "");
       startTransition(async () => {
-        try {
-          const result = await importTauTasks(text);
-          const parts: string[] = [];
-          if (result.imported) parts.push(`${result.imported} new`);
-          if (result.updated) parts.push(`${result.updated} updated`);
-          if (result.skipped) parts.push(`${result.skipped} skipped`);
-          setStatus(parts.length > 0 ? parts.join(", ") : "No tasks found in that file");
-        } catch {
-          setStatus("Import failed — check the file is a valid .ics export");
+        const result = await importTauTasks(text);
+        if (!result.ok) {
+          setStatus(result.error);
+          return;
         }
+        const parts: string[] = [];
+        if (result.imported) parts.push(`${result.imported} new`);
+        if (result.updated) parts.push(`${result.updated} updated`);
+        if (result.skipped) parts.push(`${result.skipped} skipped`);
+        setStatus(parts.length > 0 ? parts.join(", ") : "No tasks found in that file");
       });
     };
     reader.readAsText(file);

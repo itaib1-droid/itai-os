@@ -10,18 +10,21 @@ export default function GoogleSyncControl() {
 
   function run() {
     startTransition(async () => {
-      try {
-        const r = await syncGoogleCalendar();
-        const parts: string[] = [];
-        if (r.imported) parts.push(`${r.imported} new`);
-        if (r.updated) parts.push(`${r.updated} updated`);
-        if (r.removed) parts.push(`${r.removed} removed`);
-        setError(false);
-        setStatus(parts.length > 0 ? parts.join(", ") : "already up to date");
-      } catch (e) {
+      // The action returns failures instead of throwing: a thrown Server
+      // Action error is masked in production, which previously surfaced here
+      // as an unreadable minified React error rather than the real cause.
+      const r = await syncGoogleCalendar();
+      if (!r.ok) {
         setError(true);
-        setStatus(e instanceof Error ? e.message.slice(0, 120) : "sync failed");
+        setStatus(r.error);
+        return;
       }
+      const parts: string[] = [];
+      if (r.imported) parts.push(`${r.imported} new`);
+      if (r.updated) parts.push(`${r.updated} updated`);
+      if (r.removed) parts.push(`${r.removed} removed`);
+      setError(false);
+      setStatus(parts.length > 0 ? parts.join(", ") : "already up to date");
     });
   }
 
