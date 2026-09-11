@@ -38,8 +38,30 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     // This is the entire access-control model: the app has exactly one
     // legitimate user, identified by email. Anyone else's Google account
     // is rejected at sign-in, before a session is ever created.
-    async signIn({ user }) {
-      return user.email === process.env.OWNER_EMAIL;
+    async signIn({ user, account }) {
+      if (user.email !== process.env.OWNER_EMAIL) return false;
+
+      // Auth.js writes OAuth tokens through the adapter's linkAccount, which
+      // only runs the first time an account is linked. On every later sign-in
+      // the fresh tokens are discarded and the stored ones kept — so once a
+      // refresh token expired, signing in again could never repair it. Persist
+      // them explicitly here instead.
+      if (account?.provider === "google" && account.providerAccountId) {
+        await prisma.account.updateMany({
+          where: { provider: "google", providerAccountId: account.providerAccountId },
+          data: {
+            // Google only returns a refresh token when it re-prompts for
+            // consent, so keep the existing one if this sign-in didn't carry one.
+            ...(account.refresh_token ? { refresh_token: account.refresh_token } : {}),
+            access_token: account.access_token,
+            expires_at: typeof account.expires_at === "number" ? account.expires_at : null,
+            scope: account.scope,
+            id_token: account.id_token,
+            token_type: account.token_type,
+          },
+        });
+      }
+      return true;
     },
   },
 });
