@@ -140,6 +140,17 @@ model Application {
   status      ApplicationStatus @default(target)
   appliedAt   DateTime?
   notes       String?
+  // Link to the job posting. Filled for rows imported from the job tracker
+  // sheet; hand-added rows can leave it empty.
+  jobUrl      String?
+  // Stable identity of the tracker-sheet row this application came from, so a
+  // re-sync updates it instead of adding a duplicate. Null for rows added by
+  // hand on the site, which the sheet sync never touches.
+  sheetKey    String?           @unique
+  // The status the sheet last reported. The sync only changes `status` when
+  // the sheet's value moves away from this, so a status changed by hand on
+  // the site survives until the sheet itself changes.
+  sheetStatus String?
   documents   Document[]
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt

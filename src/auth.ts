@@ -16,6 +16,10 @@ const GOOGLE_SCOPES = [
   "email",
   "profile",
   "https://www.googleapis.com/auth/calendar",
+  // Read-only access to Google Sheets, for importing job applications from
+  // the job-hunt tracker sheet (src/lib/job-tracker.ts). Adding a scope here
+  // means signing in once more, so Google issues a token that carries it.
+  "https://www.googleapis.com/auth/spreadsheets.readonly",
 ].join(" ");
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
