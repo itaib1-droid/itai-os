@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { addApplication, deleteApplication, updateApplication, updateApplicationStatus } from "@/app/actions";
 import DocumentSlot from "@/components/DocumentSlot";
 import JobTrackerSyncControl from "@/components/JobTrackerSyncControl";
+import NotesText from "@/components/NotesText";
 import type { Application, Document as Doc } from "@/generated/prisma/client";
 
 const STATUS_CLASS: Record<string, string> = {
@@ -129,7 +130,7 @@ function CompanyCard({ app, jobDoc }: { app: Application; jobDoc: Doc | undefine
           <option value="offer">Offer</option>
           <option value="rejected">Rejected</option>
         </select>
-        {app.notes && <div className="companyDate">{app.notes}</div>}
+        {app.notes && <NotesText text={app.notes} />}
         {app.appliedAt && <div className="companyDate">Applied {app.appliedAt.toLocaleDateString()}</div>}
         <DocumentSlot
           kind="job_description"

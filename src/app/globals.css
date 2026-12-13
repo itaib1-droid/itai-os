@@ -1207,6 +1207,9 @@ button.syncChip:disabled {
 .companyInfo {
   flex: 1;
   min-width: 0;
+  /* Long words (role titles, file names) wrap inside the card instead of
+     running over the card beside it. */
+  overflow-wrap: anywhere;
 }
 .companyNameRow {
   display: flex;
@@ -1227,6 +1230,25 @@ button.syncChip:disabled {
   font-size: 11px;
   color: var(--muted-2);
   margin-top: 8px;
+}
+.companyNotes {
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--muted-2);
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+  /* dir="auto" sets the direction; start keeps the text flush with the
+     note's own reading direction. */
+  text-align: start;
+}
+.noteLink {
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+}
+.noteLink:hover {
+  color: #e6e6e6;
 }
 .statusApplied {
   background: rgba(147, 168, 204, 0.14);
