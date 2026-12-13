@@ -18,10 +18,10 @@ Auth.js (Google) · Supabase Storage · Vercel.
 - **Automatic categories** for calendar events (lecture, tutorial, exam and
   so on), matched from Hebrew and English event titles. Changing one event's
   category can apply to every event with the same title.
-- **Projects and job applications** trackers with status changes. Applications
-  are also imported from my job-hunt tracker (a Google Sheet): every row
-  marked applied, assignment, interview, rejected or offer shows up here and
-  follows the sheet's status.
+- **Projects and job applications** trackers with status changes. Job
+  applications sync both ways with my job-hunt tracker (a Google Sheet): every
+  job scored 7 or higher, and every job I've applied to, shows up here, and a
+  status changed on either side shows up on the other.
 - **Documents** (such as a CV) uploaded to a private storage bucket and opened
   through short-lived signed URLs.
 
@@ -97,11 +97,13 @@ Google, and only `OWNER_EMAIL` will be let through.
   the service-role key to the browser.
 - `MOODLE_ICS_URL` is your private Moodle calendar export link, for automatic
   deadline imports. Without it you can still upload an `.ics` file by hand.
-- `JOB_TRACKER_SHEET_ID` (and optionally `JOB_TRACKER_SHEET_RANGE`) turns on
-  the job tracker import. It reads the sheet with the signed-in Google
-  account, which needs the Google Sheets API enabled in the Google Cloud
-  project and the `spreadsheets.readonly` scope (requested at sign-in).
-  Applications added by hand on the site are never changed by it.
+- `JOB_TRACKER_SHEET_ID` (and optionally `JOB_TRACKER_SHEET_RANGE`,
+  `JOB_TRACKER_MIN_SCORE`, `JOB_TRACKER_TIMEZONE`) turns on the two-way sync
+  with the job tracker sheet. It uses the signed-in Google account, which
+  needs the Google Sheets API enabled in the Google Cloud project and the
+  `spreadsheets` scope (requested at sign-in). Only the status column and the
+  "הגשתי DD/MM" note are ever written to the sheet, and applications added by
+  hand on the site are never changed by it.
 - `CRON_SECRET` protects `/api/cron/sync`. `.github/workflows/sync.yml` calls
   it with `CRON_SECRET` and `SYNC_URL` repo secrets; the schedule is currently
   off and the workflow runs only by hand.
