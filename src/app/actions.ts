@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import { createGoogleEvent, deleteGoogleEvent, updateGoogleEvent } from "@/lib/google-calendar";
 import { importMoodleIcs, runGoogleSync, syncMoodleFromUrl } from "@/lib/sync";
+import { syncApplicationsFromSheet } from "@/lib/job-tracker";
 import { getSignedUrl, removeFile, uploadFile } from "@/lib/storage";
 import { type EventCategoryValue } from "@/lib/categorize";
 
@@ -225,13 +226,39 @@ export async function autoSyncIfStale() {
     create: { id: "singleton" },
   });
 
-  const [google, moodle] = await Promise.allSettled([runGoogleSync(), syncMoodleFromUrl()]);
+  const [google, moodle, applications] = await Promise.allSettled([
+    runGoogleSync(),
+    syncMoodleFromUrl(),
+    syncApplicationsFromSheet(),
+  ]);
   refresh();
 
   return {
     google: google.status === "fulfilled" ? google.value : null,
     moodle: moodle.status === "fulfilled" ? moodle.value : null,
+    applications: applications.status === "fulfilled" ? applications.value : null,
   };
+}
+
+export type TrackerSyncOutcome =
+  | { ok: true; imported: number; updated: number; skippedManual: number }
+  | { ok: false; error: string };
+
+/** Pulls the job tracker sheet now, for the "sync" chip in the Work section. */
+export async function syncJobTracker(): Promise<TrackerSyncOutcome> {
+  await requireOwner();
+  try {
+    const result = await syncApplicationsFromSheet();
+    refresh();
+    return { ok: true, ...result };
+  } catch (err) {
+    console.error("Job tracker sync failed:", err);
+    const raw = err instanceof Error ? err.message : String(err);
+    const friendly = /invalid_grant|expired or revoked/i.test(raw)
+      ? "Google access expired — sign out and sign in again to reconnect."
+      : raw.slice(0, 160);
+    return { ok: false, error: friendly };
+  }
 }
 
 // ---- Projects ----

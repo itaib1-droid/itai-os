@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { addApplication, deleteApplication, updateApplication, updateApplicationStatus } from "@/app/actions";
 import DocumentSlot from "@/components/DocumentSlot";
+import JobTrackerSyncControl from "@/components/JobTrackerSyncControl";
 import type { Application, Document as Doc } from "@/generated/prisma/client";
 
 const STATUS_CLASS: Record<string, string> = {
@@ -99,7 +100,15 @@ function CompanyCard({ app, jobDoc }: { app: Application; jobDoc: Doc | undefine
             </button>
           </div>
         </div>
-        <div className="companyRole">{app.role || "No matching role found yet"}</div>
+        <div className="companyRole">
+          {app.role && app.jobUrl ? (
+            <a href={app.jobUrl} target="_blank" rel="noopener noreferrer" style={{ color: "inherit" }}>
+              {app.role} ↗
+            </a>
+          ) : (
+            app.role || "No matching role found yet"
+          )}
+        </div>
         <select
           className={`statusPill ${STATUS_CLASS[app.status]}`}
           value={app.status}
@@ -175,6 +184,7 @@ export default function WorkSection({
 
       <div className="workGroup">
         <div className="taskGroupH">Applied</div>
+        <JobTrackerSyncControl />
         {applied.length === 0 ? (
           <p style={{ color: "var(--muted)", fontSize: 14, marginBottom: 12 }}>Nothing logged yet.</p>
         ) : (

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { runGoogleSync, syncMoodleFromUrl } from "@/lib/sync";
+import { syncApplicationsFromSheet } from "@/lib/job-tracker";
 
 // Scheduled sync. There's no session here, so access is gated by a shared
 // secret instead — this route sits outside the middleware's auth matcher and
@@ -30,7 +31,11 @@ export async function GET(req: Request) {
 
   // Each source is settled independently so one failing provider still lets
   // the other through — a Google outage shouldn't block Moodle deadlines.
-  const [google, moodle] = await Promise.allSettled([runGoogleSync(), syncMoodleFromUrl()]);
+  const [google, moodle, applications] = await Promise.allSettled([
+    runGoogleSync(),
+    syncMoodleFromUrl(),
+    syncApplicationsFromSheet(),
+  ]);
 
   const body = {
     ranAt: new Date().toISOString(),
@@ -42,6 +47,10 @@ export async function GET(req: Request) {
       moodle.status === "fulfilled"
         ? moodle.value
         : { error: moodle.reason instanceof Error ? moodle.reason.message : "failed" },
+    applications:
+      applications.status === "fulfilled"
+        ? applications.value
+        : { error: applications.reason instanceof Error ? applications.reason.message : "failed" },
   };
 
   revalidatePath("/");
@@ -54,6 +63,7 @@ export async function GET(req: Request) {
   const failed = [
     google.status === "rejected" ? "google" : null,
     moodle.status === "rejected" ? "moodle" : null,
+    applications.status === "rejected" ? "applications" : null,
   ].filter(Boolean);
 
   return NextResponse.json(
