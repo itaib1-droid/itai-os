@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import { createGoogleEvent, deleteGoogleEvent, updateGoogleEvent } from "@/lib/google-calendar";
 import { importMoodleIcs, runGoogleSync, syncMoodleFromUrl } from "@/lib/sync";
-import { syncApplicationsFromSheet } from "@/lib/job-tracker";
+import { pushApplicationStatus, syncApplicationsFromSheet } from "@/lib/job-tracker";
 import { getSignedUrl, removeFile, uploadFile } from "@/lib/storage";
 import { type EventCategoryValue } from "@/lib/categorize";
 
@@ -241,10 +241,17 @@ export async function autoSyncIfStale() {
 }
 
 export type TrackerSyncOutcome =
-  | { ok: true; imported: number; updated: number; skippedManual: number }
+  | {
+      ok: true;
+      imported: number;
+      updated: number;
+      skippedManual: number;
+      written: number;
+      writeError: string | null;
+    }
   | { ok: false; error: string };
 
-/** Pulls the job tracker sheet now, for the "sync" chip in the Work section. */
+/** Syncs with the job tracker sheet now, for the chip in the Work section. */
 export async function syncJobTracker(): Promise<TrackerSyncOutcome> {
   await requireOwner();
   try {
@@ -342,6 +349,15 @@ export async function updateApplicationStatus(
     where: { id },
     data: { status, appliedAt: status === "target" ? null : new Date() },
   });
+
+  // Applications that came from the job tracker get their new status written
+  // back to the sheet. Best-effort: the change here stands either way, and a
+  // write that fails is retried by the next sync.
+  try {
+    await pushApplicationStatus(id);
+  } catch (err) {
+    console.error("Writing the status back to the job tracker failed (will retry on sync):", err);
+  }
   refresh();
 }
 

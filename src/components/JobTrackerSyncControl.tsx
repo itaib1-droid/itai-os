@@ -22,6 +22,13 @@ export default function JobTrackerSyncControl() {
       const parts: string[] = [];
       if (r.imported) parts.push(`${r.imported} new`);
       if (r.updated) parts.push(`${r.updated} updated`);
+      if (r.written) parts.push(`${r.written} written to the sheet`);
+      if (r.writeError) {
+        // Reading worked but writing back didn't; say why.
+        setError(true);
+        setStatus([...parts, `couldn't update the sheet: ${r.writeError}`].join(", "));
+        return;
+      }
       setError(false);
       setStatus(parts.length > 0 ? parts.join(", ") : "already up to date");
     });
@@ -40,7 +47,7 @@ export default function JobTrackerSyncControl() {
         ? "Syncing with the job tracker…"
         : status
           ? `Job tracker: ${status}`
-          : "Sync applications from the job tracker"}
+          : "Sync with the job tracker"}
     </button>
   );
 }
