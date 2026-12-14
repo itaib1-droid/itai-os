@@ -162,6 +162,121 @@ function AddApplicationForm() {
   );
 }
 
+// Months are counted in Israel time on both the server and the browser, so a
+// card never jumps month between the first render and hydration. Same zone the
+// job tracker sync uses for its dates.
+const MONTH_TZ = "Asia/Jerusalem";
+const monthKeyFmt = new Intl.DateTimeFormat("en-CA", { timeZone: MONTH_TZ, year: "numeric", month: "2-digit" });
+
+function monthKey(d: Date) {
+  // en-CA gives "2026-12"
+  return monthKeyFmt.format(d).slice(0, 7);
+}
+
+function shiftMonth(key: string, by: number) {
+  const [y, m] = key.split("-").map(Number);
+  const total = y * 12 + (m - 1) + by;
+  return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, "0")}`;
+}
+
+function monthLabel(key: string) {
+  const [y, m] = key.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString("en-US", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+/** The month a card is filed under: when it was applied to, else when it was added. */
+function appMonth(a: Application) {
+  return monthKey(a.appliedAt ?? a.createdAt);
+}
+
+function MonthNav({
+  month,
+  setMonth,
+  min,
+  max,
+  count,
+}: {
+  month: string;
+  setMonth: (m: string) => void;
+  min: string;
+  max: string;
+  count: number;
+}) {
+  return (
+    <div className="monthNav">
+      <button
+        className="btn btnGhost btnSmall monthNavBtn"
+        aria-label="Previous month"
+        disabled={month <= min}
+        onClick={() => setMonth(shiftMonth(month, -1))}
+      >
+        ‹
+      </button>
+      <div className="monthNavLabel">
+        {monthLabel(month)}
+        <span className="monthNavCount">
+          {count} {count === 1 ? "job" : "jobs"}
+        </span>
+      </div>
+      <button
+        className="btn btnGhost btnSmall monthNavBtn"
+        aria-label="Next month"
+        disabled={month >= max}
+        onClick={() => setMonth(shiftMonth(month, 1))}
+      >
+        ›
+      </button>
+    </div>
+  );
+}
+
+function Group({
+  title,
+  apps,
+  jobDocFor,
+  defaultOpen = true,
+  hint,
+}: {
+  title: string;
+  apps: Application[];
+  jobDocFor: (id: string) => Doc | undefined;
+  defaultOpen?: boolean;
+  hint?: string;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  if (apps.length === 0) return null;
+  return (
+    <div className="workGroup">
+      <button className="groupToggle" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span className="taskGroupH" style={{ marginBottom: 0 }}>
+          {title}
+        </span>
+        <span className="groupCount">{apps.length}</span>
+        <span className={`groupCaret${open ? " isOpen" : ""}`} aria-hidden="true">
+          ›
+        </span>
+      </button>
+      {open && (
+        <>
+          {hint && <p className="groupHint">{hint}</p>}
+          <div className="companyGrid">
+            {apps.map((a) => (
+              <CompanyCard key={a.id} app={a} jobDoc={jobDocFor(a.id)} />
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+const byNewest = (a: Application, b: Application) =>
+  (b.appliedAt ?? b.createdAt).getTime() - (a.appliedAt ?? a.createdAt).getTime();
+
 export default function WorkSection({
   applications,
   documents,
@@ -169,12 +284,26 @@ export default function WorkSection({
   applications: Application[];
   documents: Doc[];
 }) {
-  const applied = applications.filter((a) => a.status !== "target");
-  const targets = applications.filter((a) => a.status === "target");
   const resume = documents.find((d) => d.kind === "resume" && !d.applicationId);
   const transcript = documents.find((d) => d.kind === "transcript" && !d.applicationId);
   const jobDocFor = (appId: string) =>
     documents.find((d) => d.kind === "job_description" && d.applicationId === appId);
+
+  // Interviews, assignments and offers are live whatever month they started
+  // in, so they stay on top in every month. Everything else is filed by month.
+  const inProcess = applications.filter((a) => a.status === "interview" || a.status === "offer").sort(byNewest);
+  const filed = applications.filter((a) => a.status !== "interview" && a.status !== "offer");
+
+  const thisMonth = monthKey(new Date());
+  const months = filed.map(appMonth);
+  const minMonth = months.reduce((lo, m) => (m < lo ? m : lo), thisMonth);
+  const maxMonth = months.reduce((hi, m) => (m > hi ? m : hi), thisMonth);
+  const [month, setMonth] = useState(thisMonth);
+
+  const inMonth = filed.filter((a) => appMonth(a) === month).sort(byNewest);
+  const applied = inMonth.filter((a) => a.status === "applied");
+  const targets = inMonth.filter((a) => a.status === "target");
+  const rejected = inMonth.filter((a) => a.status === "rejected");
 
   return (
     <div>
@@ -183,34 +312,24 @@ export default function WorkSection({
         <DocumentSlot kind="transcript" label="TAU Transcript" doc={transcript} />
       </div>
 
-      <div className="workGroup">
-        <div className="taskGroupH">Applied</div>
-        <JobTrackerSyncControl />
-        {applied.length === 0 ? (
-          <p style={{ color: "var(--muted)", fontSize: 14, marginBottom: 12 }}>Nothing logged yet.</p>
-        ) : (
-          <div className="companyGrid">
-            {applied.map((a) => (
-              <CompanyCard key={a.id} app={a} jobDoc={jobDocFor(a.id)} />
-            ))}
-          </div>
-        )}
-      </div>
+      <JobTrackerSyncControl />
 
-      <div className="workGroup" style={{ marginTop: 32 }}>
-        <div className="taskGroupH">Not applied yet</div>
-        {targets.length === 0 ? (
-          <p style={{ color: "var(--muted)", fontSize: 14, marginBottom: 12 }}>
-            No target companies logged — add one below to track where you still need to apply.
-          </p>
-        ) : (
-          <div className="companyGrid">
-            {targets.map((a) => (
-              <CompanyCard key={a.id} app={a} jobDoc={jobDocFor(a.id)} />
-            ))}
-          </div>
-        )}
-      </div>
+      <Group
+        title="In process · interview, assignment, offer"
+        apps={inProcess}
+        jobDocFor={jobDocFor}
+        hint="Shown in every month until they move on."
+      />
+
+      <MonthNav month={month} setMonth={setMonth} min={minMonth} max={maxMonth} count={inMonth.length} />
+
+      {inMonth.length === 0 && (
+        <p style={{ color: "var(--muted)", fontSize: 14, marginBottom: 12 }}>Nothing filed in this month.</p>
+      )}
+
+      <Group title="Applied · waiting to hear back" apps={applied} jobDocFor={jobDocFor} />
+      <Group title="Not applied yet" apps={targets} jobDocFor={jobDocFor} />
+      <Group title="Rejected" apps={rejected} jobDocFor={jobDocFor} defaultOpen={false} />
 
       <AddApplicationForm />
     </div>

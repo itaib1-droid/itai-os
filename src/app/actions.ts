@@ -345,9 +345,12 @@ export async function updateApplicationStatus(
   status: "target" | "applied" | "interview" | "offer" | "rejected"
 ) {
   await requireOwner();
+  // Keep the original applied date when a card moves on (applied → interview →
+  // rejected), so it stays filed under the month it was applied in.
+  const current = await prisma.application.findUnique({ where: { id }, select: { appliedAt: true } });
   await prisma.application.update({
     where: { id },
-    data: { status, appliedAt: status === "target" ? null : new Date() },
+    data: { status, appliedAt: status === "target" ? null : (current?.appliedAt ?? new Date()) },
   });
 
   // Applications that came from the job tracker get their new status written
