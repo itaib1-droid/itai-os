@@ -1423,3 +1423,72 @@ button.syncChip:disabled {
   border-top: 1px solid var(--border-soft);
   font-size: 13px;
 }
+
+/* ---- work: status groups and month pager ---- */
+.groupToggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0 0 12px;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+.groupCount {
+  font-size: 11px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+.groupCaret {
+  color: var(--muted-2);
+  font-size: 14px;
+  transition: transform 0.2s;
+}
+.groupCaret.isOpen {
+  transform: rotate(90deg);
+}
+.groupHint {
+  font-size: 12px;
+  color: var(--muted-2);
+  margin: -6px 0 12px;
+}
+.workGroup + .workGroup {
+  margin-top: 28px;
+}
+.monthNav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin: 32px 0 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border-soft);
+}
+.monthNavBtn {
+  width: 34px;
+  padding: 0;
+  font-size: 18px;
+}
+.monthNavBtn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.monthNavLabel {
+  min-width: 170px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 500;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.monthNavCount {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted-2);
+}
