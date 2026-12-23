@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { syncJobTracker } from "@/app/actions";
+import SyncBar from "@/components/ui/SyncBar";
 
 // Same pattern as GoogleSyncControl: the page also syncs the tracker in the
 // background, but that path stays silent on failure, so this chip is where a
@@ -42,6 +43,7 @@ export default function JobTrackerSyncControl() {
       onClick={run}
       disabled={pending}
     >
+      <SyncBar pending={pending} />
       <span className="syncDot" style={error ? { background: "var(--st-rejected)", boxShadow: "none" } : undefined} />
       {pending
         ? "Syncing with the job tracker…"

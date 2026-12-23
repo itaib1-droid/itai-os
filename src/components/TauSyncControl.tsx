@@ -2,6 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { importTauTasks } from "@/app/actions";
+import SyncBar from "@/components/ui/SyncBar";
 
 export default function TauSyncControl() {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -36,6 +37,7 @@ export default function TauSyncControl() {
       onClick={() => inputRef.current?.click()}
       disabled={pending}
     >
+      <SyncBar pending={pending} />
       <span className="syncDot" />
       <input
         ref={inputRef}

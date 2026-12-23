@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const SECTIONS = [
   { id: "top", label: "Top" },
@@ -33,6 +33,35 @@ export default function SiteChrome() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [active, setActive] = useState("top");
   const clock = useClock();
+  const navRef = useRef<HTMLElement>(null);
+  const pillRef = useRef<HTMLSpanElement>(null);
+
+  // In the 3D apartment the sections are pinned panels, so the apartment
+  // tells us which room the camera is in.
+  useEffect(() => {
+    const onRoom = (e: Event) => setActive(String((e as CustomEvent).detail));
+    window.addEventListener("apt:room", onRoom);
+    return () => window.removeEventListener("apt:room", onRoom);
+  }, []);
+
+  // One pill that glides to the active link.
+  useEffect(() => {
+    const place = () => {
+      const pill = pillRef.current;
+      const a = navRef.current?.querySelector<HTMLElement>("a.active");
+      if (!pill) return;
+      if (!a) {
+        pill.style.opacity = "0";
+        return;
+      }
+      pill.style.opacity = "1";
+      pill.style.transform = `translateX(${a.offsetLeft}px)`;
+      pill.style.width = `${a.offsetWidth}px`;
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [active]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -48,6 +77,7 @@ export default function SiteChrome() {
     );
     const io = new IntersectionObserver(
       (entries) => {
+        if (document.documentElement.classList.contains("apt3d")) return;
         entries.forEach((en) => {
           if (en.isIntersecting) setActive(en.target.id);
         });
@@ -96,7 +126,8 @@ export default function SiteChrome() {
           Itai<span className="logoSuffix">.os</span>
         </a>
 
-        <nav className="siteNav" aria-label="Primary">
+        <nav className="siteNav" aria-label="Primary" ref={navRef}>
+          <span className="navPill" ref={pillRef} aria-hidden="true" />
           {NAV_LINKS.map((s) => (
             <a key={s.id} href={`#${s.id}`} className={active === s.id ? "active" : ""}>
               {s.label}

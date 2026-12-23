@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { syncGoogleCalendar } from "@/app/actions";
+import SyncBar from "@/components/ui/SyncBar";
 
 export default function GoogleSyncControl() {
   const [status, setStatus] = useState<string | null>(null);
@@ -36,6 +37,7 @@ export default function GoogleSyncControl() {
       onClick={run}
       disabled={pending}
     >
+      <SyncBar pending={pending} />
       <span className="syncDot" style={error ? { background: "var(--st-rejected)", boxShadow: "none" } : undefined} />
       {pending
         ? "Syncing with Google Calendar…"
