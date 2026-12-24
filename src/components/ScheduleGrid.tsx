@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import HoldButton from "@/components/ui/HoldButton";
 import { addEvent, deleteEvent, updateEvent } from "@/app/actions";
 import type { Event } from "@/generated/prisma/client";
 
@@ -152,16 +153,13 @@ function EventBlock({
         {time(ev.startsAt)}–{time(ev.endsAt)}
       </span>
       {ev.title}
-      <button
+      <HoldButton
         className="calEventDelete"
-        aria-label={`Delete ${ev.title}`}
-        onClick={(e) => {
-          e.stopPropagation();
-          startTransition(() => deleteEvent(ev.id));
-        }}
+        label={`Delete ${ev.title}, also from Google Calendar`}
+        onConfirm={() => startTransition(() => deleteEvent(ev.id))}
       >
         ×
-      </button>
+      </HoldButton>
     </div>
   );
 }

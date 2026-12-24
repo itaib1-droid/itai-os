@@ -1,8 +1,16 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import PopMenu from "@/components/ui/PopMenu";
 import { addProject, deleteProject, updateProject, updateProjectStatus } from "@/app/actions";
 import type { Project } from "@/generated/prisma/client";
+
+const PROJECT_STATUSES: { value: "idea" | "building" | "shipped" | "paused"; label: string; color: string }[] = [
+  { value: "idea", label: "Idea", color: "var(--muted)" },
+  { value: "building", label: "Building", color: "var(--apricot)" },
+  { value: "shipped", label: "Shipped", color: "var(--c-workout)" },
+  { value: "paused", label: "Paused", color: "var(--c-meal)" },
+];
 
 const STATUS_CLASS: Record<string, string> = {
   idea: "statusIdea",
@@ -89,35 +97,28 @@ function ProjectCard({ project }: { project: Project }) {
       <div className="projTop">
         <div className="projName">{project.name}</div>
         <div className="cardTopActions">
-          <select
+          <PopMenu
+            label={`Status of ${project.name}`}
             className={`statusPill ${STATUS_CLASS[project.status]}`}
-            value={project.status}
+            title="Status"
             disabled={pending}
-            style={{ border: "none", cursor: "pointer" }}
-            onChange={(e) =>
-              startTransition(() =>
-                updateProjectStatus(
-                  project.id,
-                  e.target.value as "idea" | "building" | "shipped" | "paused"
-                )
-              )
-            }
-          >
-            <option value="idea">Idea</option>
-            <option value="building">Building</option>
-            <option value="shipped">Shipped</option>
-            <option value="paused">Paused</option>
-          </select>
-          <button className="cardIconBtn" aria-label="Edit project" onClick={() => setEditing(true)}>
-            ✎
-          </button>
-          <button
-            className="cardIconBtn danger"
-            aria-label="Delete project"
-            onClick={() => startTransition(() => deleteProject(project.id))}
-          >
-            ×
-          </button>
+            trigger={<>{PROJECT_STATUSES.find((s) => s.value === project.status)?.label} ▾</>}
+            items={PROJECT_STATUSES.map((s) => ({
+              label: s.label,
+              dot: s.color,
+              active: s.value === project.status,
+              onSelect: () => startTransition(() => updateProjectStatus(project.id, s.value)),
+            }))}
+          />
+          <PopMenu
+            label={`Options for ${project.name}`}
+            trigger="⋯"
+            disabled={pending}
+            items={[
+              { label: "Edit", onSelect: () => setEditing(true) },
+              { label: "Delete", hold: true, onSelect: () => startTransition(() => deleteProject(project.id)) },
+            ]}
+          />
         </div>
       </div>
       {project.pitch && <div className="projPitch">{project.pitch}</div>}

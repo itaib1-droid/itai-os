@@ -10,6 +10,7 @@ import AutoSync from "@/components/AutoSync";
 import ScheduleGrid from "@/components/ScheduleGrid";
 import ProjectGrid from "@/components/ProjectGrid";
 import WorkSection from "@/components/WorkSection";
+import Apartment from "@/components/Apartment";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +48,7 @@ export default async function Home() {
       <div className="grain" />
       <div className="bgVignette" />
       <SiteChrome />
+      <Apartment tasks={tasks} events={events} projects={projects} applications={applications} />
 
       <main className="main">
         <section className="hero" id="top">

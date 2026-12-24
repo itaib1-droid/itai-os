@@ -3,6 +3,8 @@
 import { useRef, useState, useTransition } from "react";
 import { deleteDocument, getDocumentUrl, setDocumentUrl, uploadDocument } from "@/app/actions";
 import type { Document as Doc } from "@/generated/prisma/client";
+import HoldButton from "@/components/ui/HoldButton";
+import SyncBar from "@/components/ui/SyncBar";
 
 const FILE_ICON = (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
@@ -78,18 +80,19 @@ export default function DocumentSlot({
             <button className="docCompactLink" onClick={open} disabled={pending} title={doc.fileName ?? "Open"}>
               📎 {doc.fileName ?? "Job description"}
             </button>
-            <button
+            <HoldButton
               className="cardIconBtn danger"
-              aria-label="Remove job description"
-              onClick={() => startTransition(() => deleteDocument(doc.id))}
+              label="Remove job description"
+              onConfirm={() => startTransition(() => deleteDocument(doc.id))}
               disabled={pending}
             >
               ×
-            </button>
+            </HoldButton>
           </>
         ) : (
-          <button className="docCompactAdd" onClick={() => fileRef.current?.click()} disabled={pending}>
-            {pending ? "Uploading…" : "+ Job description"}
+          <button className="docCompactAdd" onClick={() => fileRef.current?.click()} disabled={pending} style={{ position: "relative", overflow: "hidden" }}>
+            <SyncBar pending={pending} />
+            <span style={{ position: "relative" }}>{pending ? "Uploading…" : "+ Job description"}</span>
           </button>
         )}
         {error && <div className="docError">{error}</div>}
@@ -119,19 +122,21 @@ export default function DocumentSlot({
 
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <button className="btn btnSolid btnSmall" onClick={() => fileRef.current?.click()} disabled={pending}>
-          {pending ? "Working…" : doc ? "Replace file" : "Upload file"}
+          <SyncBar pending={pending} />
+          <span style={{ position: "relative" }}>{pending ? "Working…" : doc ? "Replace file" : "Upload file"}</span>
         </button>
         <button className="btn btnGhost btnSmall" onClick={() => setShowLink((v) => !v)} disabled={pending}>
           Use a link
         </button>
         {doc && (
-          <button
+          <HoldButton
             className="btn btnGhost btnSmall"
-            onClick={() => startTransition(() => deleteDocument(doc.id))}
+            label={`Remove ${label}`}
+            onConfirm={() => startTransition(() => deleteDocument(doc.id))}
             disabled={pending}
           >
             Remove
-          </button>
+          </HoldButton>
         )}
       </div>
 

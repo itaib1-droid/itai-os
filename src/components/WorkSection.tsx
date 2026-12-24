@@ -1,11 +1,20 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import PopMenu from "@/components/ui/PopMenu";
 import { addApplication, deleteApplication, updateApplication, updateApplicationStatus } from "@/app/actions";
 import DocumentSlot from "@/components/DocumentSlot";
 import JobTrackerSyncControl from "@/components/JobTrackerSyncControl";
 import NotesText from "@/components/NotesText";
 import type { Application, Document as Doc } from "@/generated/prisma/client";
+
+const APP_STATUSES: { value: "target" | "applied" | "interview" | "offer" | "rejected"; label: string; color: string }[] = [
+  { value: "target", label: "Target", color: "var(--st-target)" },
+  { value: "applied", label: "Applied", color: "var(--st-applied)" },
+  { value: "interview", label: "Interview", color: "var(--st-interview)" },
+  { value: "offer", label: "Offer", color: "var(--st-offer)" },
+  { value: "rejected", label: "Rejected", color: "var(--st-rejected)" },
+];
 
 const STATUS_CLASS: Record<string, string> = {
   target: "statusTarget",
@@ -89,16 +98,25 @@ function CompanyCard({ app, jobDoc }: { app: Application; jobDoc: Doc | undefine
         <div className="companyNameRow">
           <div className="companyName">{app.companyName}</div>
           <div className="cardTopActions">
-            <button className="cardIconBtn" aria-label="Edit application" onClick={() => setEditing(true)}>
-              ✎
-            </button>
-            <button
-              className="cardIconBtn danger"
-              aria-label="Delete application"
-              onClick={() => startTransition(() => deleteApplication(app.id))}
-            >
-              ×
-            </button>
+            <PopMenu
+              label={`Options for ${app.companyName}`}
+              trigger="⋯"
+              title={app.companyName}
+              disabled={pending}
+              items={[
+                { label: "Edit", onSelect: () => setEditing(true) },
+                ...(app.jobUrl
+                  ? [
+                      { label: "Open job page", href: app.jobUrl },
+                      { label: "Copy link", onSelect: () => void navigator.clipboard?.writeText(app.jobUrl ?? "").catch(() => {}) },
+                    ]
+                  : []),
+                ...(app.status === "target"
+                  ? [{ label: "Mark as applied", onSelect: () => startTransition(() => updateApplicationStatus(app.id, "applied")) }]
+                  : []),
+                { label: "Delete", hold: true, onSelect: () => startTransition(() => deleteApplication(app.id)) },
+              ]}
+            />
           </div>
         </div>
         <div className="companyRole">
@@ -110,26 +128,19 @@ function CompanyCard({ app, jobDoc }: { app: Application; jobDoc: Doc | undefine
             app.role || "No matching role found yet"
           )}
         </div>
-        <select
+        <PopMenu
+          label={`Status of ${app.companyName}`}
           className={`statusPill ${STATUS_CLASS[app.status]}`}
-          value={app.status}
+          title="Status"
           disabled={pending}
-          style={{ border: "none", cursor: "pointer" }}
-          onChange={(e) =>
-            startTransition(() =>
-              updateApplicationStatus(
-                app.id,
-                e.target.value as "target" | "applied" | "interview" | "offer" | "rejected"
-              )
-            )
-          }
-        >
-          <option value="target">Target</option>
-          <option value="applied">Applied</option>
-          <option value="interview">Interview</option>
-          <option value="offer">Offer</option>
-          <option value="rejected">Rejected</option>
-        </select>
+          trigger={<>{APP_STATUSES.find((s) => s.value === app.status)?.label} ▾</>}
+          items={APP_STATUSES.map((s) => ({
+            label: s.label,
+            dot: s.color,
+            active: s.value === app.status,
+            onSelect: () => startTransition(() => updateApplicationStatus(app.id, s.value)),
+          }))}
+        />
         {app.notes && <NotesText text={app.notes} />}
         {app.appliedAt && <div className="companyDate">Applied {app.appliedAt.toLocaleDateString()}</div>}
         <DocumentSlot

@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import PopMenu from "@/components/ui/PopMenu";
 import { addTask, deleteTask, toggleTask, updateTask } from "@/app/actions";
 import type { Task } from "@/generated/prisma/client";
 
-function formatDue(dueAt: Date | null): { label: string; urgent: boolean } {
+export function formatDue(dueAt: Date | null): { label: string; urgent: boolean } {
   if (!dueAt) return { label: "", urgent: false };
   const now = new Date();
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -29,7 +30,7 @@ function toDatetimeLocalValue(date: Date | null): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function groupTasks(tasks: Task[]) {
+export function groupTasks(tasks: Task[]) {
   const open = tasks.filter((t) => !t.done);
   const now = new Date();
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -156,16 +157,16 @@ function TaskRow({ task }: { task: Task }) {
       </div>
       {due.label && <div className={`taskDue${due.urgent ? " urgent" : ""}`}>{due.label}</div>}
       <div className="taskActions">
-        <button className="taskEdit" aria-label="Edit task" onClick={() => setEditing(true)}>
-          ✎
-        </button>
-        <button
-          className="taskDelete"
-          aria-label="Delete task"
-          onClick={() => startTransition(() => deleteTask(task.id))}
-        >
-          ×
-        </button>
+        <PopMenu
+          label={`Options for ${task.title}`}
+          className="taskEdit"
+          trigger="⋯"
+          disabled={pending}
+          items={[
+            { label: "Edit", onSelect: () => setEditing(true) },
+            { label: "Delete", hold: true, onSelect: () => startTransition(() => deleteTask(task.id)) },
+          ]}
+        />
       </div>
     </div>
   );
