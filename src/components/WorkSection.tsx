@@ -61,7 +61,7 @@ function ApplicationForm({ app, onDone }: { app?: Application; onDone: () => voi
         defaultValue={app?.notes ?? ""}
       />
       {!app && (
-        <select name="status" defaultValue="target" disabled={pending}>
+        <select name="status" defaultValue="applied" disabled={pending}>
           <option value="target">Target (not applied)</option>
           <option value="applied">Applied</option>
           <option value="interview">Interview</option>
