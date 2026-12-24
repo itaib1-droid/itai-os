@@ -89,7 +89,7 @@ export type Apartment = {
 
 export function createApartment(
   canvas: HTMLCanvasElement,
-  opts: { mobile: boolean; head: string; sans: string; serif?: string; envUrl?: string }
+  opts: { mobile: boolean; head: string; sans: string; serif?: string; envUrl?: string; hero?: number }
 ): Apartment {
   const { mobile } = opts;
   const HEAD = opts.head;
@@ -707,8 +707,8 @@ export function createApartment(
     noShadow.add(t);
   }
 
-  function plate(w: number, h: number, x: number, y: number, z: number, transparent: boolean, ry = 0, lit = false) {
-    const PW = 1024, PH = Math.round((PW * h) / w);
+  function plate(w: number, h: number, x: number, y: number, z: number, transparent: boolean, ry = 0, lit = false, PW = 1024) {
+    const PH = Math.round((PW * h) / w);
     const [c, ctx] = cv(PW, PH);
     const t = tex(c);
     const m = lit
@@ -1241,8 +1241,211 @@ export function createApartment(
   board(drawProjects, 5.6, 1.55, 25, 2.32, -15, -Math.PI / 2);
   board(drawWork, 5.6, 2.15, 20, 1.95, -30, 0);
 
-  /* entrance: brass ITAI.OS letters and three travertine counters on the oak wall */
-  {
+  /* entrance wall: the opening view. `hero` picks one of the designs being
+     compared; 0 is the current brass ITAI.OS letters over three counters. */
+  type StatVal = [string, string];
+  let drawHeroStats: (v: StatVal[]) => void;
+  const hero = opts.hero ?? 0;
+  if (hero === 1) {
+    /* 1: gallery wall, a framed abstract canvas with a picture light, and the
+       numbers set straight on the oak like a museum wall text */
+    const AW = 2.5, AH = 1.6, AX = -0.55, AY = 1.68, AZ = -9.86;
+    const [ac, ax] = cv(1024, Math.round((1024 * AH) / AW), 1);
+    {
+      const W = 1024, H = ac.height;
+      ax.fillStyle = "#efe7db";
+      ax.fillRect(0, 0, W, H);
+      for (let i = 0; i < 9000; i++) {
+        ax.fillStyle = `rgba(120,95,70,${Math.random() * 0.05})`;
+        ax.fillRect(Math.random() * W, Math.random() * H, 1 + Math.random() * 2, 1);
+      }
+      const arch = (cx: number, base: number, w: number, h: number, c: string) => {
+        ax.fillStyle = c;
+        ax.beginPath();
+        ax.moveTo(cx - w / 2, base);
+        ax.lineTo(cx - w / 2, base - h + w / 2);
+        ax.arc(cx, base - h + w / 2, w / 2, Math.PI, 0);
+        ax.lineTo(cx + w / 2, base);
+        ax.closePath();
+        ax.fill();
+      };
+      arch(W * 0.38, H * 0.86, 300, 470, "#d9c2a3");
+      arch(W * 0.6, H * 0.86, 240, 360, "#b98d68");
+      ax.fillStyle = "#e9dccb";
+      ax.fillRect(W * 0.18, H * 0.86, W * 0.64, 6);
+      ax.fillStyle = "#3a312b";
+      ax.beginPath();
+      ax.arc(W * 0.7, H * 0.26, 46, 0, Math.PI * 2);
+      ax.fill();
+      ax.strokeStyle = "rgba(58,49,43,.55)";
+      ax.lineWidth = 3;
+      ax.beginPath();
+      ax.moveTo(W * 0.22, H * 0.3);
+      ax.bezierCurveTo(W * 0.32, H * 0.18, W * 0.44, H * 0.4, W * 0.52, H * 0.24);
+      ax.stroke();
+      // a white mount inside the frame
+      ax.strokeStyle = "#f8f4ee";
+      ax.lineWidth = 70;
+      ax.strokeRect(0, 0, W, H);
+    }
+    const artM = new THREE.MeshStandardMaterial({ map: tex(ac), roughness: 0.95 });
+    disposables.push(artM);
+    const frameM = mat("#d4bd98", 0.6, {}, "frame");
+    box(AW + 0.1, AH + 0.1, 0.05, frameM, AX, AY, AZ + 0.03);
+    noShadow.add(add(new THREE.PlaneGeometry(AW, AH), artM, AX, AY, AZ + 0.062));
+    // brass picture light above the frame
+    box(1.3, 0.05, 0.07, BRASS, AX, AY + AH / 2 + 0.17, AZ + 0.2);
+    box(0.02, 0.02, 0.2, BRASS, AX, AY + AH / 2 + 0.17, AZ + 0.1);
+    const sp = new THREE.SpotLight(0xffdcb0, 9, 3.2, 0.75, 0.6, 1.6);
+    sp.position.set(AX, AY + AH / 2 + 0.12, AZ + 0.32);
+    sp.target.position.set(AX, AY - 0.2, AZ);
+    scene.add(sp, sp.target);
+    const sx = plate(1.8, 1.6, 2.1, AY, -9.85, true, 0, true, 1536);
+    drawHeroStats = (v) => {
+      const x = sx.ctx, W = sx.PW, H = sx.PH;
+      x.clearRect(0, 0, W, H);
+      v.forEach(([n, l], i) => {
+        const y = H * (0.2 + i * 0.33);
+        x.fillStyle = "#241c17";
+        x.font = `400 300px ${SERIF}`;
+        x.fillText(n, 40, y + 90);
+        const nw = Math.max(x.measureText(n).width, 200);
+        x.fillStyle = "#3a2e25";
+        x.font = `500 92px ${SANS}`;
+        wrap(x, l, W - nw - 130).forEach((t, k) => x.fillText(t, nw + 100, y + 20 + k * 104));
+        if (i < 2) {
+          x.fillStyle = "rgba(60,45,30,.4)";
+          x.fillRect(40, y + 160, W - 80, 3);
+        }
+      });
+      sx.t.needsUpdate = true;
+    };
+    pampas(-2.9, -9.68, 0.62, 0.49);
+  } else if (hero === 2) {
+    /* 2: a travertine arched niche, lit from inside, holding this week as a
+       short list; a vase and a bowl on the console either side */
+    const NW = 2.0, NH = 2.12, NX = 0.3, NB = 0.5, NZ = -9.9, R = 0.14;
+    const archPath = (sh: THREE.Path, w: number, h: number) => {
+      sh.moveTo(-w / 2, 0);
+      sh.lineTo(-w / 2, h - w / 2);
+      sh.absarc(0, h - w / 2, w / 2, Math.PI, 0, true);
+      sh.lineTo(w / 2, 0);
+      sh.lineTo(-w / 2, 0);
+    };
+    const outer = new THREE.Shape();
+    archPath(outer, NW + R * 2, NH + R);
+    const hole = new THREE.Path();
+    archPath(hole, NW, NH);
+    outer.holes.push(hole);
+    const ring = new THREE.ExtrudeGeometry(outer, { depth: 0.16, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2, curveSegments: 40 });
+    ring.scale(1, 1, 1);
+    const travArch = mat("#ffffff", 0.75, { map: rep(travCanvas, 0.4, 0.4) }, "travArch");
+    add(ring, travArch, NX, NB, NZ);
+    // the niche's back: a lit plaster panel cut to the arch
+    const inner = new THREE.Shape();
+    archPath(inner, NW, NH);
+    const [nc, nx] = cv(1024, Math.round((1024 * NH) / NW), 1);
+    const nt = tex(nc);
+    const nm = new THREE.MeshBasicMaterial({ map: nt, toneMapped: false });
+    disposables.push(nm);
+    const back = new THREE.ShapeGeometry(inner, 40);
+    {
+      const uv = back.attributes.uv as THREE.BufferAttribute;
+      const pos = back.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) + NW / 2) / NW, pos.getY(i) / NH);
+    }
+    noShadow.add(add(back, nm, NX, NB, NZ + 0.01));
+    // LED strip hidden in the niche floor, a warm glow onto the wall
+    noShadow.add(box(NW - 0.1, 0.012, 0.02, ledM, NX, NB + 0.012, NZ + 0.14));
+    const pl = new THREE.PointLight(0xffd6a6, 2.2, 3.2, 2);
+    pl.position.set(NX, NB + 1.2, NZ + 0.6);
+    scene.add(pl);
+    drawHeroStats = (v) => {
+      const W = 1024, H = nc.height;
+      const g = nx.createRadialGradient(W / 2, H * 0.92, 40, W / 2, H * 0.6, H * 0.8);
+      g.addColorStop(0, "#fff4e2");
+      g.addColorStop(0.55, "#efe2cf");
+      g.addColorStop(1, "#d9c6ac");
+      nx.fillStyle = g;
+      nx.fillRect(0, 0, W, H);
+      const e = nx.createLinearGradient(0, 0, W, 0);
+      e.addColorStop(0, "rgba(90,65,40,.22)");
+      e.addColorStop(0.12, "rgba(90,65,40,0)");
+      e.addColorStop(0.88, "rgba(90,65,40,0)");
+      e.addColorStop(1, "rgba(90,65,40,.22)");
+      nx.fillStyle = e;
+      nx.fillRect(0, 0, W, H);
+      nx.textAlign = "center";
+      nx.fillStyle = "#8b6a47";
+      nx.font = `italic 400 110px ${SERIF}`;
+      nx.fillText("this week", W / 2, H * 0.3);
+      v.forEach(([n, l], i) => {
+        const y = H * (0.46 + i * 0.17);
+        nx.fillStyle = "#241c17";
+        nx.font = `400 180px ${SERIF}`;
+        nx.textAlign = "right";
+        nx.fillText(n, W * 0.33, y + 58);
+        nx.textAlign = "left";
+        nx.fillStyle = "#3f3329";
+        nx.font = `500 50px ${SANS}`;
+        const ls = wrap(nx, l, W * 0.52);
+        ls.forEach((t, k) => nx.fillText(t, W * 0.38, y + 18 - (ls.length - 1) * 30 + k * 60));
+        if (i < 2) {
+          nx.fillStyle = "rgba(90,65,40,.3)";
+          nx.fillRect(W * 0.14, y + 98, W * 0.72, 2);
+        }
+      });
+      nx.textAlign = "left";
+      nt.needsUpdate = true;
+    };
+    pampas(-2.6, -9.68, 0.6, 0.49);
+    add(new THREE.SphereGeometry(0.2, 32, 16, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), mat("#2f2a26", 0.5, {}, "bowl"), 2.6, 0.69, -9.68);
+    box(0.5, 0.05, 0.34, mat("#cbb79c", 0.8, {}, "book1"), 2.6, 0.515, -9.68, 0.1);
+    box(0.44, 0.04, 0.3, mat("#3d3530", 0.7, {}, "book2"), 2.6, 0.56, -9.68, -0.05);
+  } else if (hero === 3) {
+    /* 3: no plates at all, thin brass numerals set into the oak, with brass
+       rules between them and a quiet signature above */
+    const sx = plate(6.6, 1.75, 0.3, 1.6, -9.85, true, 0, true, 3072);
+    for (const dx of [-1.12, 1.12]) box(0.012, 0.72, 0.012, BRASS, 0.3 + dx, 1.38, -9.84);
+    drawHeroStats = (v) => {
+      const x = sx.ctx, W = sx.PW, H = sx.PH;
+      x.clearRect(0, 0, W, H);
+      const gold = () => {
+        const g = x.createLinearGradient(0, H * 0.25, 0, H * 0.85);
+        g.addColorStop(0, "#d9bd84");
+        g.addColorStop(0.6, "#a8834f");
+        g.addColorStop(1, "#86663b");
+        return g;
+      };
+      x.textAlign = "center";
+      x.fillStyle = gold();
+      x.font = `italic 400 110px ${SERIF}`;
+      x.fillText("Itai · os", W / 2, H * 0.17);
+      x.fillStyle = "rgba(168,131,79,.8)";
+      x.fillRect(W / 2 - 70, H * 0.23, 140, 3);
+      v.forEach(([n, l], i) => {
+        const cx = W * (0.16 + i * 0.34);
+        x.save();
+        x.shadowColor = "rgba(40,25,10,.35)";
+        x.shadowBlur = 6;
+        x.shadowOffsetY = 3;
+        x.fillStyle = gold();
+        x.font = `400 380px ${SERIF}`;
+        x.fillText(n, cx, H * 0.66);
+        x.restore();
+        x.fillStyle = "#4a3a2c";
+        x.font = `500 40px ${SANS}`;
+        (x as Ctx & { letterSpacing?: string }).letterSpacing = "7px";
+        x.fillText(l.toUpperCase(), cx, H * 0.8);
+        (x as Ctx & { letterSpacing?: string }).letterSpacing = "0px";
+      });
+      x.textAlign = "left";
+      sx.t.needsUpdate = true;
+    };
+    pampas(-3.1, -9.68, 0.62, 0.49);
+    pampas(3.4, -9.68, 0.5, 0.49);
+  } else {
+    /* 0: brass ITAI.OS letters and three travertine counters on the oak wall */
     const p = plate(3.4, 0.7, 0, 2.3, -9.85, true, 0, false);
     const x = p.ctx;
     x.font = `600 190px ${HEAD}`;
@@ -1257,8 +1460,13 @@ export function createApartment(
     x.shadowOffsetY = 8;
     x.fillStyle = g;
     x.fillText(s, X, p.PH * 0.8);
+    const statPlates = [plate(2.2, 0.95, -2.5, 1.18, -9.85, true), plate(2.2, 0.95, 0, 1.18, -9.85, true), plate(2.2, 0.95, 2.5, 1.18, -9.85, true)];
+    drawHeroStats = (v) =>
+      statPlates.forEach((p, i) => {
+        drawStat(p.ctx, p.PW, p.PH, v[i][0], v[i][1]);
+        p.t.needsUpdate = true;
+      });
   }
-  const statPlates = [plate(2.2, 0.95, -2.5, 1.18, -9.85, true), plate(2.2, 0.95, 0, 1.18, -9.85, true), plate(2.2, 0.95, 2.5, 1.18, -9.85, true)];
 
   /* ---------- camera film: right, left, right, left through the apartment ---------- */
   const D = Math.PI / 180;
@@ -1332,10 +1540,7 @@ export function createApartment(
       [String(s.events), "events this week"],
       [String(s.flight), "applications in flight"],
     ];
-    statPlates.forEach((p, i) => {
-      drawStat(p.ctx, p.PW, p.PH, d.ready ? vals[i][0] : "–", vals[i][1]);
-      p.t.needsUpdate = true;
-    });
+    drawHeroStats(vals.map(([n, l]) => [d.ready ? n : "–", l]));
   }
   // The schedule board's "now" line moves with the clock.
   const nowTimer = window.setInterval(() => {

@@ -257,7 +257,9 @@ export default function Apartment({
       if (disposed) return;
       // /apartment.exr is Poly Haven's "Lebombo" interior HDRI (CC0), resized
       // by @pmndrs/assets; it lights the reflections in the apartment.
-      const scene = createApartment(canvas, { mobile: Math.min(vw, vh) < 700, head, sans, serif, envUrl: "/apartment.exr" });
+      // ?hero=1, 2 or 3 previews the entrance wall designs being compared.
+      const hero = Number(new URLSearchParams(window.location.search).get("hero")) || 0;
+      const scene = createApartment(canvas, { mobile: Math.min(vw, vh) < 700, head, sans, serif, envUrl: "/apartment.exr", hero });
       sceneRef.current = scene;
       scene.resize(vw, vh);
       Promise.all([document.fonts.ready, document.fonts.load(`400 60px ${serif}`), document.fonts.load(`500 30px ${sans}`)])
