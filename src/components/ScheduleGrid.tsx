@@ -1,12 +1,15 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import HoldButton from "@/components/ui/HoldButton";
 import { addEvent, deleteEvent, updateEvent } from "@/app/actions";
 import type { Event } from "@/generated/prisma/client";
+import { localFieldsToIso, nextWholeHour, toDatetimeLocalValue } from "@/lib/formDates";
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const HOUR_H = 54;
+const SNAP = 0.25; // drag snaps to 15 minutes
 const CATEGORY_CLASS: Record<string, string> = {
   lecture: "evLecture",
   tutorial: "evTutorial",
@@ -53,26 +56,70 @@ function startOfWeek(d: Date) {
   return s;
 }
 
-function toDatetimeLocalValue(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+
+// Brings an element into view inside its own scrolling panel. In the 3D
+// apartment the section is a fixed panel with its own scroll, and scrolling the
+// page would move the camera, so only the nearest scrolling ancestor moves.
+function revealInPanel(el: HTMLElement | null) {
+  if (!el) return;
+  let p = el.parentElement;
+  while (p && p !== document.body) {
+    const oy = getComputedStyle(p).overflowY;
+    if ((oy === "auto" || oy === "scroll") && p.scrollHeight > p.clientHeight) {
+      const r = el.getBoundingClientRect(), pr = p.getBoundingClientRect();
+      if (r.bottom > pr.bottom - 12 || r.top < pr.top + 12) p.scrollTo({ top: p.scrollTop + r.top - pr.top - pr.height / 3 });
+      return;
+    }
+    p = p.parentElement;
+  }
+  if (!document.documentElement.classList.contains("apt3d")) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
+
+type Draft = { day: number; start: number; end: number };
 
 function EventForm({
   event,
   onDone,
   sameTitleCount = 0,
+  defaultStart,
+  defaultEnd,
 }: {
   event?: Event;
   onDone: () => void;
   sameTitleCount?: number;
+  defaultStart?: Date;
+  defaultEnd?: Date;
 }) {
   const [pending, startTransition] = useTransition();
+  const formRef = useRef<HTMLFormElement>(null);
+  const startRef = useRef<HTMLInputElement>(null);
+  const endRef = useRef<HTMLInputElement>(null);
+  // New events start filled in: the dragged slot, or the next whole hour for an hour.
+  const [start0] = useState(() => event?.startsAt ?? defaultStart ?? nextWholeHour());
+  const [end0] = useState(() => event?.endsAt ?? defaultEnd ?? new Date(start0.getTime() + 3600_000));
+  const lastStart = useRef(toDatetimeLocalValue(start0));
+
+  useEffect(() => {
+    revealInPanel(formRef.current);
+    formRef.current?.querySelector<HTMLInputElement>("input[name=title]")?.focus({ preventScroll: true });
+  }, []);
+
+  // Moving the start keeps the event's length, the way calendar apps do.
+  const onStartChange = () => {
+    const s = startRef.current, e = endRef.current;
+    if (!s?.value || !e?.value) return;
+    const prev = new Date(lastStart.current).getTime();
+    const len = new Date(e.value).getTime() - prev;
+    lastStart.current = s.value;
+    if (Number.isFinite(len) && len > 0) e.value = toDatetimeLocalValue(new Date(new Date(s.value).getTime() + len));
+  };
 
   return (
     <form
+      ref={formRef}
       className="addForm"
       action={(formData) => {
+        localFieldsToIso(formData, ["startsAt", "endsAt"]);
         startTransition(async () => {
           if (event) await updateEvent(event.id, formData);
           else await addEvent(formData);
@@ -83,9 +130,8 @@ function EventForm({
       <input
         type="text"
         name="title"
-        placeholder="Event title"
+        placeholder="What is it?"
         required
-        autoFocus
         disabled={pending}
         defaultValue={event?.title}
       />
@@ -99,16 +145,19 @@ function EventForm({
       <input
         type="datetime-local"
         name="startsAt"
+        ref={startRef}
         required
         disabled={pending}
-        defaultValue={event ? toDatetimeLocalValue(event.startsAt) : undefined}
+        defaultValue={toDatetimeLocalValue(start0)}
+        onChange={onStartChange}
       />
       <input
         type="datetime-local"
         name="endsAt"
+        ref={endRef}
         required
         disabled={pending}
-        defaultValue={event ? toDatetimeLocalValue(event.endsAt) : undefined}
+        defaultValue={toDatetimeLocalValue(end0)}
       />
       {event && sameTitleCount > 1 && (
         <label className="applyAllLabel">
@@ -137,7 +186,9 @@ function EventBlock({
 }) {
   const [pending, startTransition] = useTransition();
   const startH = ev.startsAt.getHours() + ev.startsAt.getMinutes() / 60;
-  const endH = ev.endsAt.getHours() + ev.endsAt.getMinutes() / 60;
+  // An event that runs past midnight is drawn to the bottom of its first day.
+  const endsLater = dayKey(ev.endsAt) > dayKey(ev.startsAt);
+  const endH = endsLater ? 24 : ev.endsAt.getHours() + ev.endsAt.getMinutes() / 60;
   const top = (startH - startHour) * HOUR_H;
   const height = Math.max((endH - startH) * HOUR_H - 4, 22);
   const time = (d: Date) => d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
@@ -148,6 +199,7 @@ function EventBlock({
       style={{ top, height, opacity: pending ? 0.4 : undefined }}
       title="Click to edit"
       onClick={() => onEdit(ev)}
+      onPointerDown={(e) => e.stopPropagation()}
     >
       <span className="evTime">
         {time(ev.startsAt)}–{time(ev.endsAt)}
@@ -168,10 +220,14 @@ function AddEventForm({
   editingEvent,
   onDone,
   sameTitleCount,
+  draft,
+  onDraftDone,
 }: {
   editingEvent: Event | null;
   onDone: () => void;
   sameTitleCount: number;
+  draft: { start: Date; end: Date } | null;
+  onDraftDone: () => void;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -179,7 +235,16 @@ function AddEventForm({
     return (
       <div style={{ marginTop: 14 }}>
         <div className="taskGroupH">Editing event</div>
-        <EventForm event={editingEvent} onDone={onDone} sameTitleCount={sameTitleCount} />
+        <EventForm key={editingEvent.id} event={editingEvent} onDone={onDone} sameTitleCount={sameTitleCount} />
+      </div>
+    );
+  }
+
+  if (draft) {
+    return (
+      <div style={{ marginTop: 14 }}>
+        <div className="taskGroupH">New event</div>
+        <EventForm key={draft.start.getTime() + "-" + draft.end.getTime()} defaultStart={draft.start} defaultEnd={draft.end} onDone={onDraftDone} />
       </div>
     );
   }
@@ -208,6 +273,11 @@ function formatWeekLabel(sunday: Date, saturday: Date, isCurrentWeek: boolean) {
 export default function ScheduleGrid({ events }: { events: Event[] }) {
   const [weekOffset, setWeekOffset] = useState(0);
   const [editingEvent, setEditingEvent] = useState<Event | null>(null);
+  // Drag on the grid to draw a new event, like Google Calendar.
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draftDone, setDraftDone] = useState(false);
+  const drag = useRef<{ day: number; anchor: number; top: number; moved: boolean; pointer: string; x: number; y: number } | null>(null);
+  const colTops = useRef<(HTMLDivElement | null)[]>([]);
   const now = useMemo(() => new Date(), []);
   const todayIdx = now.getDay();
 
@@ -278,6 +348,57 @@ export default function ScheduleGrid({ events }: { events: Event[] }) {
   );
 
   const hours = Array.from({ length: endHour - startHour }, (_, i) => startHour + i);
+
+  const hourAt = (clientY: number, top: number) => startHour + (clientY - top) / HOUR_H;
+  const snapDown = (h: number) => Math.min(endHour - SNAP, Math.max(startHour, Math.floor(h / SNAP) * SNAP));
+  const snapUp = (h: number) => Math.min(endHour, Math.max(startHour + SNAP, Math.ceil(h / SNAP) * SNAP));
+
+  const onGridPointerDown = (day: number) => (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest(".calEvent, .calAllDayEvent")) return;
+    const col = colTops.current[day];
+    if (!col) return;
+    const top = col.getBoundingClientRect().top;
+    const anchor = snapDown(hourAt(e.clientY, top));
+    drag.current = { day, anchor, top, moved: false, pointer: e.pointerType, x: e.clientX, y: e.clientY };
+    setEditingEvent(null);
+    if (e.pointerType === "mouse" || e.pointerType === "pen") {
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setDraftDone(false);
+      setDraft({ day, start: anchor, end: anchor + SNAP * 2 });
+    }
+  };
+  const onGridPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) d.moved = true;
+    if (d.pointer === "touch" || !d.moved) return;
+    const h = hourAt(e.clientY, d.top);
+    const start = h < d.anchor ? snapDown(h) : d.anchor;
+    const end = h < d.anchor ? d.anchor + SNAP : Math.max(d.anchor + SNAP, snapUp(h));
+    setDraft({ day: d.day, start, end });
+  };
+  const onGridPointerUp = () => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d) return;
+    // A touch that scrolled is not a tap; a plain tap or click makes a one-hour block.
+    if (d.pointer === "touch" && d.moved) return;
+    if (!d.moved || d.pointer === "touch") setDraft({ day: d.day, start: d.anchor, end: Math.min(endHour, d.anchor + 1) });
+    setDraftDone(true);
+  };
+  const onGridPointerCancel = () => {
+    drag.current = null;
+    if (!draftDone) setDraft(null);
+  };
+  const at = (day: number, h: number) => {
+    const d = new Date(days[day].date);
+    d.setHours(0, 0, 0, 0);
+    d.setMinutes(Math.round(h * 60));
+    return d;
+  };
+  const draftDates = draft && draftDone ? { start: at(draft.day, draft.start), end: at(draft.day, draft.end) } : null;
+  const fmtH = (h: number) => `${String(Math.floor(h) % 24).padStart(2, "0")}:${String(Math.round((h % 1) * 60)).padStart(2, "0")}`;
   const nowH = now.getHours() + now.getMinutes() / 60;
   const isCurrentWeek = weekOffset === 0;
   const showNowLine = isCurrentWeek && nowH >= startHour && nowH <= endHour;
@@ -344,10 +465,35 @@ export default function ScheduleGrid({ events }: { events: Event[] }) {
             <div key={`hour-${h}`} style={{ display: "contents" }}>
               <div className="calHour">{String(h).padStart(2, "0")}:00</div>
               {days.map((d, dayIdx) => (
-                <div key={dayIdx} className="calCell">
+                <div
+                  key={dayIdx}
+                  className="calCell"
+                  ref={h === startHour ? (el) => { colTops.current[dayIdx] = el; } : undefined}
+                  onPointerDown={onGridPointerDown(dayIdx)}
+                  onPointerMove={onGridPointerMove}
+                  onPointerUp={onGridPointerUp}
+                  onPointerCancel={onGridPointerCancel}
+                >
+                  {h === startHour && draft && draft.day === dayIdx && (
+                    <div
+                      className="calDraft"
+                      style={{ top: (draft.start - startHour) * HOUR_H, height: Math.max((draft.end - draft.start) * HOUR_H - 2, 12) }}
+                    >
+                      {fmtH(draft.start)}–{fmtH(draft.end)}
+                    </div>
+                  )}
                   {h === startHour &&
                     d.events.map((ev) => (
-                      <EventBlock key={ev.id} ev={ev} startHour={startHour} onEdit={setEditingEvent} />
+                      <EventBlock
+                        key={ev.id}
+                        ev={ev}
+                        startHour={startHour}
+                        onEdit={(x) => {
+                          setDraft(null);
+                          setDraftDone(false);
+                          setEditingEvent(x);
+                        }}
+                      />
                     ))}
                   {h === startHour && isCurrentWeek && dayIdx === todayIdx && showNowLine && (
                     <div className="nowLine" style={{ top: (nowH - startHour) * HOUR_H }} />
@@ -363,6 +509,11 @@ export default function ScheduleGrid({ events }: { events: Event[] }) {
         editingEvent={editingEvent}
         onDone={() => setEditingEvent(null)}
         sameTitleCount={sameTitleCount}
+        draft={draftDates}
+        onDraftDone={() => {
+          setDraft(null);
+          setDraftDone(false);
+        }}
       />
     </div>
   );

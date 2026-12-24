@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import PopMenu from "@/components/ui/PopMenu";
 import { addTask, deleteTask, toggleTask, updateTask } from "@/app/actions";
+import { endOfDay, localFieldsToIso, toDatetimeLocalValue } from "@/lib/formDates";
 import type { Task } from "@/generated/prisma/client";
 
 export function formatDue(dueAt: Date | null): { label: string; urgent: boolean } {
@@ -24,11 +25,6 @@ export function formatDue(dueAt: Date | null): { label: string; urgent: boolean 
 
 // datetime-local inputs need "YYYY-MM-DDTHH:mm" in *local* time, which
 // toISOString() doesn't give (it's UTC) — build it from local getters instead.
-function toDatetimeLocalValue(date: Date | null): string {
-  if (!date) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
 
 export function groupTasks(tasks: Task[]) {
   const open = tasks.filter((t) => !t.done);
@@ -73,11 +69,20 @@ function TaskForm({
   onDone: () => void;
 }) {
   const [pending, startTransition] = useTransition();
+  // A new task is due tomorrow at 23:59 unless changed; chips set common dates in one tap.
+  const [due, setDue] = useState(() => toDatetimeLocalValue(task ? task.dueAt : endOfDay(1)));
+  const chips: [string, string][] = [
+    ["Today", toDatetimeLocalValue(endOfDay(0))],
+    ["Tomorrow", toDatetimeLocalValue(endOfDay(1))],
+    ["In a week", toDatetimeLocalValue(endOfDay(7))],
+    ["No date", ""],
+  ];
 
   return (
     <form
       className="addForm"
       action={(formData) => {
+        localFieldsToIso(formData, ["dueAt"]);
         startTransition(async () => {
           if (task) await updateTask(task.id, formData);
           else await addTask(formData);
@@ -109,7 +114,8 @@ function TaskForm({
         type="datetime-local"
         name="dueAt"
         disabled={pending}
-        defaultValue={toDatetimeLocalValue(task?.dueAt ?? null)}
+        value={due}
+        onChange={(e) => setDue(e.target.value)}
       />
       <button type="submit" className="btn btnSolid btnSmall" disabled={pending}>
         {task ? "Save" : "Add"}
@@ -117,6 +123,13 @@ function TaskForm({
       <button type="button" className="btn btnGhost btnSmall" onClick={onDone} disabled={pending}>
         Cancel
       </button>
+      <div className="dueChips" aria-label="Due date shortcuts">
+        {chips.map(([label, v]) => (
+          <button key={label} type="button" className={`dueChip${due === v ? " on" : ""}`} onClick={() => setDue(v)} disabled={pending}>
+            {label}
+          </button>
+        ))}
+      </div>
     </form>
   );
 }
