@@ -151,6 +151,7 @@ export default function Apartment({
     const css = getComputedStyle(document.documentElement);
     const head = `${css.getPropertyValue("--font-montserrat").trim() || "Montserrat"}, system-ui, sans-serif`;
     const sans = `${css.getPropertyValue("--font-outfit").trim() || "Outfit"}, system-ui, sans-serif`;
+    const serif = `${css.getPropertyValue("--font-instrument-serif").trim() || "Georgia"}, Georgia, serif`;
 
     let target = 0;
     let p = 0;
@@ -239,17 +240,21 @@ export default function Apartment({
         window.dispatchEvent(new CustomEvent("apt:room", { detail: ROOM_IDS[cur] === "overview" ? "work" : ROOM_IDS[cur] }));
       }
       const ok = lin(T, 11.7, 12);
-      show(overRef.current, ok, `translateX(-50%) translateY(${(1 - ok) * 20}px) scale(${1.15 - 0.15 * ok})`);
+      show(overRef.current, ok, `translateX(-50%) translateY(${(1 - ok) * 20}px) scale(${1.08 - 0.08 * ok})`);
       show(foot, ok);
       raf = requestAnimationFrame(frame);
     };
 
     import("@/lib/apartment/scene").then(({ createApartment }) => {
       if (disposed) return;
-      const scene = createApartment(canvas, { mobile: Math.min(vw, vh) < 700, head, sans });
+      // /apartment.exr is Poly Haven's "Lebombo" interior HDRI (CC0), resized
+      // by @pmndrs/assets; it lights the reflections in the apartment.
+      const scene = createApartment(canvas, { mobile: Math.min(vw, vh) < 700, head, sans, serif, envUrl: "/apartment.exr" });
       sceneRef.current = scene;
       scene.resize(vw, vh);
-      document.fonts.ready.then(() => !disposed && scene.setData(dataRef.current));
+      Promise.all([document.fonts.ready, document.fonts.load(`400 60px ${serif}`), document.fonts.load(`500 30px ${sans}`)])
+        .catch(() => undefined)
+        .then(() => !disposed && scene.setData(dataRef.current));
       scene.setData(dataRef.current);
       last = performance.now();
       raf = requestAnimationFrame(frame);
