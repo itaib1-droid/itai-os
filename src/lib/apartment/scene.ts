@@ -89,10 +89,9 @@ export type Apartment = {
 
 export function createApartment(
   canvas: HTMLCanvasElement,
-  opts: { mobile: boolean; head: string; sans: string; serif?: string; envUrl?: string }
+  opts: { mobile: boolean; head: string; sans: string; serif?: string; envUrl?: string; welcome?: boolean }
 ): Apartment {
   const { mobile } = opts;
-  const HEAD = opts.head;
   const SANS = opts.sans;
   const SERIF = opts.serif || "Georgia, serif";
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
@@ -385,25 +384,6 @@ export function createApartment(
       }
     });
   }
-  function drawStat(x: Ctx, W: number, H: number, n: string, label: string) {
-    x.clearRect(0, 0, W, H);
-    x.save();
-    x.shadowColor = "rgba(40,28,16,.25)";
-    x.shadowBlur = 26;
-    x.shadowOffsetY = 10;
-    x.fillStyle = "#f5efe6";
-    rr(x, 18, 14, W - 36, H - 44, 26);
-    x.fill();
-    x.restore();
-    x.fillStyle = INK;
-    x.font = `400 270px ${SERIF}`;
-    x.fillText(n, 70, H * 0.76);
-    const nw = x.measureText(n).width;
-    x.fillStyle = INK2;
-    x.font = `400 54px ${SANS}`;
-    wrap(x, label, W - nw - 140).forEach((l, k) => x.fillText(l, nw + 100, H * 0.45 + k * 66));
-  }
-
   /* ---------- procedural material textures ---------- */
   function oakCanvas(w: number, h: number, base: [number, number, number], boards: number, groove: boolean) {
     const [c, x] = cv(w, h, 1);
@@ -707,8 +687,8 @@ export function createApartment(
     noShadow.add(t);
   }
 
-  function plate(w: number, h: number, x: number, y: number, z: number, transparent: boolean, ry = 0, lit = false) {
-    const PW = 1024, PH = Math.round((PW * h) / w);
+  function plate(w: number, h: number, x: number, y: number, z: number, transparent: boolean, ry = 0, lit = false, PW = 1024) {
+    const PH = Math.round((PW * h) / w);
     const [c, ctx] = cv(PW, PH);
     const t = tex(c);
     const m = lit
@@ -1241,24 +1221,60 @@ export function createApartment(
   board(drawProjects, 5.6, 1.55, 25, 2.32, -15, -Math.PI / 2);
   board(drawWork, 5.6, 2.15, 20, 1.95, -30, 0);
 
-  /* entrance: brass ITAI.OS letters and three travertine counters on the oak wall */
-  {
-    const p = plate(3.4, 0.7, 0, 2.3, -9.85, true, 0, false);
-    const x = p.ctx;
-    x.font = `600 190px ${HEAD}`;
-    (x as Ctx & { letterSpacing?: string }).letterSpacing = "28px";
-    const s = "ITAI.OS", w = x.measureText(s).width, X = (p.PW - w) / 2;
-    const g = x.createLinearGradient(0, 0, 0, p.PH);
-    g.addColorStop(0, "#f1dcaa");
-    g.addColorStop(0.55, "#c19a5b");
-    g.addColorStop(1, "#9a7440");
-    x.shadowColor = "rgba(40,25,10,.45)";
-    x.shadowBlur = 14;
-    x.shadowOffsetY = 8;
-    x.fillStyle = g;
-    x.fillText(s, X, p.PH * 0.8);
+  /* entrance: the welcome is painted on the oak wall itself, with itai.os as
+     its title in the same serif as the headline. Narrow screens keep the page's
+     own text instead, since the wall is too small to read there. */
+  const welcome = opts.welcome ? plate(6.6, 2.24, -0.9, 1.65, -9.85, true, 0, true, 3072) : null;
+  function drawWall(stats: string) {
+    if (!welcome) return;
+    const x = welcome.ctx, W = welcome.PW, H = welcome.PH;
+    const sp = (v: string) => ((x as Ctx & { letterSpacing?: string }).letterSpacing = v);
+    x.clearRect(0, 0, W, H);
+    x.textAlign = "center";
+    x.fillStyle = OAK_TEXT;
+    x.font = `500 36px ${SANS}`;
+    sp("11px");
+    x.fillText("PERSONAL OPERATING SYSTEM", W / 2, H * 0.085);
+    sp("0px");
+    x.fillStyle = INK;
+    x.font = `400 390px ${SERIF}`;
+    x.fillText("itai.os", W / 2, H * 0.35);
+    // the headline, with "you're building" in italic oak, centred as one line pair
+    x.font = `400 130px ${SERIF}`;
+    x.fillText("One place for classes, life,", W / 2, H * 0.49);
+    const a = "and everything ", b = "you\u2019re building", c = ".";
+    x.font = `400 130px ${SERIF}`;
+    const wa = x.measureText(a).width, wc = x.measureText(c).width;
+    x.font = `italic 400 130px ${SERIF}`;
+    const wb = x.measureText(b).width;
+    let X = W / 2 - (wa + wb + wc) / 2;
+    x.textAlign = "left";
+    x.font = `400 130px ${SERIF}`;
+    x.fillText(a, X, H * 0.605);
+    X += wa;
+    x.fillStyle = OAK_TEXT;
+    x.font = `italic 400 130px ${SERIF}`;
+    x.fillText(b, X, H * 0.605);
+    X += wb;
+    x.fillStyle = INK;
+    x.font = `400 130px ${SERIF}`;
+    x.fillText(c, X, H * 0.605);
+    x.textAlign = "center";
+    x.fillStyle = "#4f4337";
+    x.font = `400 62px ${SANS}`;
+    wrap(x, "Tasks synced from Tel Aviv University, a weekly schedule synced with Google Calendar, side projects, and the job hunt \u2014 one calm home for all of it.", W * 0.76).forEach((l, k) =>
+      x.fillText(l, W / 2, H * 0.7 + k * 78)
+    );
+    x.fillStyle = "rgba(139,106,71,.55)";
+    x.fillRect(W / 2 - 60, H * 0.825, 120, 3);
+    x.fillStyle = OAK_TEXT;
+    x.font = `500 42px ${SANS}`;
+    sp("7px");
+    x.fillText(stats.toUpperCase(), W / 2, H * 0.9);
+    sp("0px");
+    x.textAlign = "left";
+    welcome.t.needsUpdate = true;
   }
-  const statPlates = [plate(2.2, 0.95, -2.5, 1.18, -9.85, true), plate(2.2, 0.95, 0, 1.18, -9.85, true), plate(2.2, 0.95, 2.5, 1.18, -9.85, true)];
 
   /* ---------- camera film: right, left, right, left through the apartment ---------- */
   const D = Math.PI / 180;
@@ -1327,15 +1343,7 @@ export function createApartment(
       b.t.needsUpdate = true;
     }
     const s = d.stats;
-    const vals: [string, string][] = [
-      [String(s.open), `open tasks · ${s.today} due today`],
-      [String(s.events), "events this week"],
-      [String(s.flight), "applications in flight"],
-    ];
-    statPlates.forEach((p, i) => {
-      drawStat(p.ctx, p.PW, p.PH, d.ready ? vals[i][0] : "–", vals[i][1]);
-      p.t.needsUpdate = true;
-    });
+    drawWall(d.ready ? `${s.open} open tasks \u00b7 ${s.today} due today \u00b7 ${s.events} events this week \u00b7 ${s.flight} applications in flight` : "");
   }
   // The schedule board's "now" line moves with the clock.
   const nowTimer = window.setInterval(() => {
