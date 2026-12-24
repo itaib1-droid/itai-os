@@ -2356,3 +2356,30 @@ html.apt3d .lede {
   border-color: var(--charcoal);
   color: var(--ink-dark);
 }
+
+/* The calendar scrolls sideways only; the panel around it does the vertical
+   scrolling, so there is one scrollbar instead of two nested ones. Events
+   that run past the last hour are clipped at the grid's edge. */
+.calScroll {
+  overflow-y: hidden;
+}
+/* In the big 3D window the calendar fits its width, so it needs no scroller
+   of its own: the day headers then stick to the top of the window as you
+   scroll through the day. */
+@media (min-width: 900px) {
+  html.apt3d .calScroll {
+    overflow: visible;
+  }
+  html.apt3d .calGrid {
+    overflow: clip;
+    border-radius: 14px;
+  }
+  /* stick to the window's top edge, over its padding */
+  html.apt3d .calDayHead,
+  html.apt3d .calCorner {
+    position: sticky;
+    top: calc(-1 * clamp(16px, 2.2vw, 28px) - 1px);
+    z-index: 5;
+    background: var(--surface-2);
+  }
+}

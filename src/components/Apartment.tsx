@@ -214,6 +214,14 @@ export default function Apartment({
             Tp = Math.max(84, r.y);
             W = Math.min(vw - 16, r.x + r.w) - L;
             H = Math.min(vh - 16, r.y + r.h) - Tp;
+            // The schedule needs room to scroll through the day, so its window
+            // opens almost full screen instead of matching the wall board.
+            if (i === 2) {
+              W = Math.min(vw - 32, 1480);
+              L = (vw - W) / 2;
+              Tp = 84;
+              H = vh - 84 - 16;
+            }
             // Grow a short or narrow board so the live section stays usable.
             const minH = Math.min(vh - 100, vh * 0.74);
             if (H < minH) {
