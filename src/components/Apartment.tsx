@@ -257,10 +257,20 @@ export default function Apartment({
       if (disposed) return;
       // /apartment.exr is Poly Haven's "Lebombo" interior HDRI (CC0), resized
       // by @pmndrs/assets; it lights the reflections in the apartment.
-      const scene = createApartment(canvas, { mobile: Math.min(vw, vh) < 700, head, sans, serif, envUrl: "/apartment.exr" });
+      // From 760px wide the welcome text is painted on the entrance wall, so
+      // the page's own copy steps aside (it stays for screen readers).
+      const welcome = vw >= 760;
+      const scene = createApartment(canvas, { mobile: Math.min(vw, vh) < 700, head, sans, serif, envUrl: "/apartment.exr", welcome });
+      if (welcome) document.documentElement.classList.add("aptWall");
       sceneRef.current = scene;
       scene.resize(vw, vh);
-      Promise.all([document.fonts.ready, document.fonts.load(`400 60px ${serif}`), document.fonts.load(`500 30px ${sans}`)])
+      Promise.all([
+        document.fonts.ready,
+        document.fonts.load(`400 60px ${serif}`),
+        document.fonts.load(`italic 400 60px ${serif}`),
+        document.fonts.load(`500 30px ${sans}`),
+        document.fonts.load(`300 30px ${sans}`),
+      ])
         .catch(() => undefined)
         .then(() => !disposed && scene.setData(dataRef.current));
       scene.setData(dataRef.current);
@@ -275,7 +285,7 @@ export default function Apartment({
       document.removeEventListener("click", onClick);
       window.removeEventListener("scroll", readScroll);
       window.removeEventListener("resize", onResize);
-      document.documentElement.classList.remove("aptReady");
+      document.documentElement.classList.remove("aptReady", "aptWall");
       sceneRef.current?.dispose();
       sceneRef.current = null;
     };

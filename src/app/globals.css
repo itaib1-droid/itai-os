@@ -2383,3 +2383,34 @@ html.apt3d .lede {
     background: var(--surface-2);
   }
 }
+
+/* Off phones the welcome is painted on the entrance wall in the 3D scene, so
+   the page's copy is kept for screen readers only and the two buttons sit
+   centred under the wall. */
+html.apt3d.aptWall .hero {
+  left: 0;
+  right: 0;
+  width: 100%;
+  justify-content: center;
+  padding: 0 0 78px;
+  background: none;
+}
+html.apt3d.aptWall .heroCopy {
+  align-items: center;
+  text-align: center;
+}
+html.apt3d.aptWall .heroCopy > .badge,
+html.apt3d.aptWall .heroH1,
+html.apt3d.aptWall .lede {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+html.apt3d.aptWall .heroActions {
+  justify-content: center;
+  margin: 0;
+}
