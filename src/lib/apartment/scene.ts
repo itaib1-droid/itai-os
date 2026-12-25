@@ -1224,53 +1224,63 @@ export function createApartment(
   /* entrance: the welcome is painted on the oak wall itself, with itai.os as
      its title in the same serif as the headline. Narrow screens keep the page's
      own text instead, since the wall is too small to read there. */
-  const welcome = opts.welcome ? plate(6.6, 2.24, -0.9, 1.65, -9.85, true, 0, true, 3072) : null;
+  // A pale limewash panel sits behind the words so they read clearly against
+  // the oak slats; neither it nor the words catch the window's light stripes.
+  const noReceive = new Set<THREE.Object3D>();
+  const welcome = opts.welcome ? plate(6.6, 2.24, -0.9, 1.66, -9.85, true, 0, true, 3072) : null;
+  if (welcome) {
+    noReceive.add(welcome.mesh);
+    const panelM = mat("#e8dfd2", 0.95, {}, "limewash");
+    const panel = add(RB(5.5, 2.22, 0.04, 0.03), panelM, -0.9, 1.67, -9.875);
+    noShadow.add(panel);
+    noReceive.add(panel);
+  }
   function drawWall(stats: string) {
     if (!welcome) return;
     const x = welcome.ctx, W = welcome.PW, H = welcome.PH;
     const sp = (v: string) => ((x as Ctx & { letterSpacing?: string }).letterSpacing = v);
+    const serif = (px: number, italic = false) => (x.font = `${italic ? "italic " : ""}400 ${px}px ${SERIF}`);
     x.clearRect(0, 0, W, H);
     x.textAlign = "center";
-    x.fillStyle = OAK_TEXT;
-    x.font = `500 36px ${SANS}`;
-    sp("11px");
-    x.fillText("PERSONAL OPERATING SYSTEM", W / 2, H * 0.085);
+    x.fillStyle = "#7a5a3a";
+    x.font = `600 34px ${SANS}`;
+    sp("12px");
+    x.fillText("PERSONAL OPERATING SYSTEM", W / 2, H * 0.1);
     sp("0px");
-    x.fillStyle = INK;
-    x.font = `400 390px ${SERIF}`;
-    x.fillText("itai.os", W / 2, H * 0.35);
+    x.fillStyle = "#1f1a17";
+    serif(320);
+    x.fillText("itai.os", W / 2, H * 0.36);
     // the headline, with "you're building" in italic oak, centred as one line pair
-    x.font = `400 130px ${SERIF}`;
-    x.fillText("One place for classes, life,", W / 2, H * 0.49);
+    serif(118);
+    x.fillText("One place for classes, life,", W / 2, H * 0.505);
     const a = "and everything ", b = "you\u2019re building", c = ".";
-    x.font = `400 130px ${SERIF}`;
     const wa = x.measureText(a).width, wc = x.measureText(c).width;
-    x.font = `italic 400 130px ${SERIF}`;
+    serif(118, true);
     const wb = x.measureText(b).width;
     let X = W / 2 - (wa + wb + wc) / 2;
     x.textAlign = "left";
-    x.font = `400 130px ${SERIF}`;
-    x.fillText(a, X, H * 0.605);
+    serif(118);
+    x.fillText(a, X, H * 0.615);
     X += wa;
-    x.fillStyle = OAK_TEXT;
-    x.font = `italic 400 130px ${SERIF}`;
-    x.fillText(b, X, H * 0.605);
+    x.fillStyle = "#8b6440";
+    serif(118, true);
+    x.fillText(b, X, H * 0.615);
     X += wb;
-    x.fillStyle = INK;
-    x.font = `400 130px ${SERIF}`;
-    x.fillText(c, X, H * 0.605);
+    x.fillStyle = "#1f1a17";
+    serif(118);
+    x.fillText(c, X, H * 0.615);
     x.textAlign = "center";
-    x.fillStyle = "#4f4337";
-    x.font = `400 62px ${SANS}`;
-    wrap(x, "Tasks synced from Tel Aviv University, a weekly schedule synced with Google Calendar, side projects, and the job hunt \u2014 one calm home for all of it.", W * 0.76).forEach((l, k) =>
-      x.fillText(l, W / 2, H * 0.7 + k * 78)
+    x.fillStyle = "#3d3229";
+    x.font = `400 54px ${SANS}`;
+    wrap(x, "Tasks synced from Tel Aviv University, a weekly schedule synced with Google Calendar, side projects, and the job hunt \u2014 one calm home for all of it.", W * 0.68).forEach((l, k) =>
+      x.fillText(l, W / 2, H * 0.725 + k * 72)
     );
-    x.fillStyle = "rgba(139,106,71,.55)";
-    x.fillRect(W / 2 - 60, H * 0.825, 120, 3);
-    x.fillStyle = OAK_TEXT;
-    x.font = `500 42px ${SANS}`;
-    sp("7px");
-    x.fillText(stats.toUpperCase(), W / 2, H * 0.9);
+    x.fillStyle = "rgba(122,90,58,.5)";
+    x.fillRect(W / 2 - 50, H * 0.85, 100, 3);
+    x.fillStyle = "#6b4c30";
+    x.font = `600 38px ${SANS}`;
+    sp("5px");
+    x.fillText(stats.toUpperCase(), W / 2, H * 0.915);
     sp("0px");
     x.textAlign = "left";
     welcome.t.needsUpdate = true;
@@ -1330,7 +1340,7 @@ export function createApartment(
     if (!(o instanceof THREE.Mesh)) return;
     const basic = o.material instanceof THREE.MeshBasicMaterial;
     o.castShadow = !basic && !noShadow.has(o) && !(o.material as THREE.Material).transparent;
-    o.receiveShadow = !basic;
+    o.receiveShadow = !basic && !noReceive.has(o);
   });
   scene.updateMatrixWorld(true);
 
